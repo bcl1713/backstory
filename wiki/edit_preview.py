@@ -8,7 +8,7 @@ from .metadata import MetadataError
 from .relocations import wiki_write_lock
 from .revisions import application_lock
 from .save_metadata import literal_edit_context, wiki_date
-from .saves import (_current, _literal_arguments, _literal_matches, _literal_submission,
+from .saves import (_current, _literal_arguments, _literal_submission,
                     _prepare_formatted, validate_save)
 from .storage import require_ready
 
@@ -25,7 +25,8 @@ def preview_edit_note(actor, path, old_text, new_text, revision):
             validate_save(actor, path, submitted)
             today = wiki_date()
             try:
-                formatted = _prepare_formatted(path, submitted, current, today)
+                formatted = _prepare_formatted(path, submitted, current, today,
+                                               literal_edit=(start, old_text, new_text))
             except MetadataError:
                 raise StorageError('edit_format_unavailable', 422) from None
             if formatted.outcome == 'failed':
@@ -41,25 +42,30 @@ def preview_edit_note(actor, path, old_text, new_text, revision):
             replacements = {formatted.source[len(prefix):len(formatted.source) - len(suffix) if suffix else None]
                 for prefix, suffix in contexts if len(formatted.source) >= len(prefix) + len(suffix)
                 and formatted.source.startswith(prefix) and formatted.source.endswith(suffix)}
-            if len(replacements) != 1:
-                raise StorageError('edit_would_change_other_content', 422)
-            replacement = replacements.pop()
-            if len(replacement.encode('utf-8')) > 4096:
-                raise StorageError('edit_preview_too_large', 413)
-            # Check precisely what edit_note will construct, not just the first
-            # formatter output: managed scalar shifts may depend on this text.
-            returned_source, _ = _literal_submission(current, old_text, replacement)
-            validate_save(actor, path, returned_source)
-            try:
-                checked = _prepare_formatted(path, returned_source, current, today)
-            except MetadataError:
-                raise StorageError('edit_format_unavailable', 422) from None
-            if checked.outcome == 'failed':
-                raise StorageError('edit_format_unavailable', 422)
-            if checked.source != formatted.source or not _literal_matches(current, start, old_text, replacement,
-                                                                         returned_source, checked.source, today):
-                raise StorageError('edit_would_change_other_content', 422)
-            if len(checked.source.encode('utf-8')) + (3 if current.bom else 0) > settings.BACKSTORY_NOTE_MAX_BYTES:
+            # A whole-note normalization may have no isolated normalized target
+            # literal. Keep the bounded caller text in that case; edit_note still
+            # prepares and validates it independently under its own locks.
+            replacement = new_text
+            checked = formatted
+            if len(replacements) == 1:
+                canonical = replacements.pop()
+                if canonical != new_text and len(canonical.encode('utf-8')) <= 4096:
+                    returned_source, _ = _literal_submission(current, old_text, canonical)
+                    try:
+                        validate_save(actor, path, returned_source)
+                        proposed = _prepare_formatted(path, returned_source, current, today,
+                                                     literal_edit=(start, old_text, canonical))
+                    except MetadataError:
+                        proposed = None
+                    except StorageError as error:
+                        if error.reason_code not in {'edit_would_change_other_content', 'note_too_large'}:
+                            raise
+                        proposed = None
+                    if proposed is not None and proposed.outcome != 'failed':
+                        checked = proposed
+                        if proposed.source == formatted.source:
+                            replacement = canonical
+            if len(formatted.source.encode('utf-8')) + (3 if current.bom else 0) > settings.BACKSTORY_NOTE_MAX_BYTES:
                 raise StorageError('note_too_large', 413)
             require_actor(actor)
             require_ready()

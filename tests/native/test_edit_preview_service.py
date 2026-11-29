@@ -67,8 +67,8 @@ def test_preview_final_revalidation(wiki, monkeypatch, fault):
     original = edit_preview._prepare_formatted
     changed = []
 
-    def intervene(*args):
-        result = original(*args)
+    def intervene(*args, **kwargs):
+        result = original(*args, **kwargs)
         if not changed:
             changed.append(True)
             if fault == 'config':
@@ -119,3 +119,43 @@ def test_preview_counts_encoding_bom_in_final_note_limit(wiki, settings):
                     'old_text': 'alpha', 'new_text': 'bravooo'})
     need(result['reason_code'] == 'note_too_large' and 'new_text' not in result, 'bom_limit_not_false_preview')
     need((wiki / 'n.md').read_bytes() == raw and account() == rows, 'bom_limit_readonly')
+
+
+@pytest.mark.parametrize('tool', ['preview_edit_note', 'edit_note'])
+def test_literal_formatter_failure_has_no_recovery_or_publication(wiki, tool):
+    from wiki.actors import local_access
+    from wiki.native_service import invoke
+    from wiki.storage import read_note
+    raw = b'# Stable\n\nalpha\n'
+    (wiki / 'n.md').write_bytes(raw)
+    (wiki / '.prettierrc.json').write_text('{invalid JSON')
+    access = local_access()
+    revision = read_note('n.md').revision
+    rows, info = account(), (wiki / 'n.md').stat()
+    result = invoke(access, tool, {'path': 'n.md', 'revision': revision,
+                    'old_text': 'alpha', 'new_text': 'bravo'}, write=tool == 'edit_note')
+    need(result['reason_code'] == 'edit_format_unavailable', 'honest_formatter_failure')
+    need(not {'source', 'new_text', 'diff', 'recovery_token'} & result.keys(), 'no_fallback_or_echo')
+    need((wiki / 'n.md').read_bytes() == raw and (wiki / 'n.md').stat().st_mtime_ns == info.st_mtime_ns
+         and read_note('n.md').revision == revision and account() == rows, 'failure_readonly')
+
+
+@pytest.mark.parametrize('tool', ['preview_edit_note', 'edit_note'])
+def test_managed_date_does_not_authorize_alias_rewrite(wiki, monkeypatch, tool):
+    from wiki import saves
+    from wiki.actors import local_access
+    from wiki.native_service import invoke
+    from wiki.storage import read_note
+    raw = b'---\ntitle: Before\nalias: Original\nmodified: 2000-01-01\n---\n\n# Before\n'
+    (wiki / 'n.md').write_bytes(raw)
+    access = local_access()
+    revision = read_note('n.md').revision
+    rows = account()
+    def forbidden(*args):
+        raise AssertionError('metadata_refusal_must_precede_formatter')
+    monkeypatch.setattr(saves, 'format_source', forbidden)
+    result = invoke(access, tool, {'path': 'n.md', 'revision': revision,
+                    'old_text': 'alias: Original', 'new_text': 'alias: Changed'}, write=tool == 'edit_note')
+    need(result['reason_code'] == 'edit_would_change_other_content', 'metadata_policy_preserved')
+    need((wiki / 'n.md').read_bytes() == raw and read_note('n.md').revision == revision and account() == rows,
+         'metadata_refusal_no_effects')

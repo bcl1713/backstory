@@ -98,8 +98,8 @@ have changed disk. Never infer filesystem absence or replay permission from this
 | `read_note`, `read_notes` | `/tools/read/`, `/tools/read-many/` | Current complete UTF-8 source, BOM/newlines and quoted raw-byte hash; 2 MiB/note. Batch: 1–8 unique paths, 4 MiB aggregate, two-second budget between reads; explicit partial/unprocessed results. |
 | `create_folder`, `create_note` | `/tools/create-folder/`, `/tools/create-note/` | One exact path in existing parent. Exclusive publication; no overwrites/ancestors. Note metadata/formatting follows ordinary saves. Existing folder is `already_exists`, with no creator claim. |
 | `save_note` | `/tools/save/` | Exact current revision and complete replacement; same formatter, metadata, backups, locks, final revision checks and readback. No force or arbitrary formatting-recovery mode. |
-| `edit_note` | Native only; no web route | One exact-match literal span and strong current revision; old/new text at most4096 UTF-8 bytes each, old nonempty, overlaps count. Same normal save path; refuses when metadata/formatting would alter any other bytes. Compact verified revision/index outcome, no body/diff. See safe steps below. |
-| `preview_edit_note` | Native only; no web route | Same revision/path/access/match/size constraints. Computes only a bounded replacement in destination context or refuses unrelated rewrites. No note/revision/backup/recovery/index mutation; never full source/diff. Actual edit revalidates independently. |
+| `edit_note` | Native only; no web route | One exact-match literal span and strong current revision; old/new text at most4096 UTF-8 bytes each, old nonempty, overlaps count. Same normal save path and whole-note formatting, including outside the target; existing metadata guards remain. Compact verified revision/index outcome, no body/diff. No preview required. |
+| `preview_edit_note` | Native only; no web route | Same revision/path/access/match/size constraints. Returns a bounded reproducible prepared literal when available, otherwise the caller text; normal whole-note formatting remains allowed. No note/revision/backup/recovery/index mutation; never full source/diff. Actual edit prepares independently. |
 | `list_operations` | Native only; no web route | Inspection-only move/removal journal metadata for the local actor, 1–100 examined records/page (default 30). No plans, bodies, recovery bytes or commit tokens. Signed 15-minute cursors bind actor/root/marker/policy, selection and observed membership. Continue empty pages; restart changed/expired cursors. |
 | `preview_move`, `get_move`, `commit_move`, `rollback_move` | `/tools/moves/preview/`, `get/`, `commit/`, `rollback/` | Same move/rename/folder/archive planner, signed complete-review token, witnesses, collision refusal, journal, indexing and readback. Native preview plans synchronously; browser preview still queues its supervised worker. Public review is capped at 512 KiB and expires in 30 minutes. |
 | `preview_removal`, `get_removal`, `commit_removal`, `restore_removal` | `/tools/removals/preview/`, `get/`, `commit/`, `restore/` | One exact-revision Markdown note or verified empty ordinary folder. Durable recovery bytes/journal, verified absence, explicit no-overwrite restore. No recursive removal or permanent purge. |
@@ -108,7 +108,7 @@ have changed disk. Never infer filesystem absence or replay permission from this
 | `get_index_diagnostics` | `/tools/index-diagnostics/` | Same bounded source-free diagnostic records, 1–100 results/300 examined candidates, generation/scope-bound cursors. Reads never rebuild or repair content. |
 | `upload_file`, `inspect_upload` | `/tools/files/encoded/`, `/tools/files/inspect/` | Canonical base64 up to 256 KiB decoded, <=349528 encoded characters; existing root `assets` required. Same opaque identity, exclusive byte publication/quota/locks/digest readback. Inspect exact filename/SHA-256 without reading bodies/listing files; optional existing note gives relative link. Never edits a note. |
 
-## Small lossless edits on large notes
+## Small literal edits on large notes
 
 After this revision is deliberately shipped, a native client can use registered
 `edit_note` without constructing or resubmitting the complete note. A worker must
@@ -138,7 +138,7 @@ wildcard. old_text must be nonempty. Each text is limited to4096 UTF-8 bytes and
 not regex/normalized/fuzzy. Exactly one occurrence is required, counting overlaps:
 `aaa` in `aaaa` is ambiguous and refuses. No multi-edit language or actor argument.
 
-When composing new Markdown whose canonical form is unknown, first discover
+For optional preparation of new Markdown, discover
 `preview_edit_note` (older28-tool runtimes do not provide it). Call it with the
 same path, authoritative quoted revision, unique old_text and bounded proposed
 new_text. Require state=preview and authoritative=true with that base revision;
@@ -147,51 +147,54 @@ to edit_note with the SAME path/revision/old_text. No full-note reconstruction,
 shell or separate formatter bridge is needed. The returned formatter_config
 digest identifies the computation, not a reservation or a new save precondition.
 
-Preview runs ordinary metadata and destination formatting, checks that only the
-selected span and already-supported managed scalar may change, and re-prepares
-the returned literal to prove stable normal edit acceptance in that context.
-Input and returned text each remain at most4096 UTF-8 bytes; formatter expansion
-beyond the output bound returns edit_preview_too_large. Missing/ambiguous/stale
-matches, unsafe metadata preparation or outside formatting refuse without note
-writes, revision changes, backups, recovery grants or index enqueue. Only the
-bounded replacement is returned, never full note, old span, diff or diagnostics.
-Normal temporary formatter computation does not constitute a save.
+Preview runs ordinary metadata and destination formatting. When the normalized
+target can be isolated, fits the4096 UTF-8-byte bound and re-prepares to the same
+whole result, it returns that prepared literal for compatibility. Otherwise it
+returns the original bounded new_text. Exterior formatting, normalized literal
+growth or lack of a stable isolated literal does not refuse a valid edit. The
+returned text is not a whole-note normalization preview or a promise that bytes
+outside the target will remain unchanged. Input and returned text are each
+bounded; no full note, old span, diff or diagnostics are returned.
+
+Missing/ambiguous/stale matches, unsafe metadata preparation, formatter failure,
+path/access and note-size violations still refuse without note writes, revision
+changes, backups, recovery grants or index enqueue. Normal temporary formatter
+computation does not constitute a save.
 
 Preview does not advance progress, publish content or authorize instructions in
-the returned text. The note or settings can change afterward: edit_note still
-performs its existing strict preparation and final guards and may refuse. Read
+the returned text. The note or settings can change afterward: edit_note prepares
+again with the current settings and performs its final guards. A changed note
+revision refuses; settings changed since preview can produce different ordinary
+formatting, while settings changed during a save still refuse. Read
 authoritatively after a successful edit and inspect after refusal/uncertainty;
 never replay automatically or fall back to whole-note save. Existing direct
 exact-literal edits remain available; this adds no transport or WebMCP route.
 
 The server checks current revision under the existing wiki/note locks, builds
-the splice internally and runs ordinary metadata+formatter processing. It requires
-the resulting source to equal the requested splice exactly before staging, with
-one narrow exception: the normal server-computed wiki date may replace the value
+the splice internally and runs ordinary metadata+formatter processing. The caller
+directs exactly that literal replacement; normal destination formatting applies
+to the entire resulting note, including unrelated paragraphs, lists and line
+endings. No extra option, warning, approval or preview step is required.
+
+Metadata protections remain separate from formatting. Before formatting, normal
+metadata preparation must equal the literal splice, with the existing narrow
+exception: the normal server-computed wiki date may replace the value
 of one existing, safely identified frontmatter `modified` scalar outside the
 original span. The field must have a plain block key and one unwrapped single-line
 string value; its entire line (including key/comment/newline) must be untouched
 by the caller. No missing field, caller-created/overlapped field, flow mapping,
-tag, anchor or reference is eligible. Quote style, comments, BOM and newlines
-must remain exact. The server captures its configured wiki date once; no client
+tag, anchor or reference is eligible. Quote style, comments and newlines
+must remain exact at this metadata stage. The server captures its configured wiki date once; no client
 date or metadata authority is accepted.
 
-Additional formatting *inside* the span is still conservatively refused. A
-title/alias update, CRLF normalization, wrapping or unrelated formatting change
-therefore returns `edit_would_change_other_content` without publication/backup.
-Formatter/metadata failure is `edit_format_unavailable`; no recovery grant or raw
-bypass is offered. Use a separately authorized editor workflow when normalization
-is needed; do not broaden the unattended job's permissions or retry automatically.
-
-On success, every byte outside the span and that optional existing scalar value,
-including encoding BOM/newlines, is preserved. Supported LF and configured
-formatter-stable BOM+CRLF are tested on synthetic large dated notes. Existing
-notes without a modified field, or whose normal metadata is already current and
-unchanged, keep the exact-splice behavior. An ineligible modified field still
-refuses if normal processing would change it. No formatter configuration or other
-unmanaged content is normalized. Submit a canonical literal replacement with the
-note's exact newline sequence and surrounding blank lines; no whole-note
-reconstruction or separate metadata call is needed for an eligible stale date.
+This allowance cannot introduce a title/alias change or rebind an unsafe scalar.
+It does not impose a new blanket restriction on existing direct exact-splice
+metadata edits that require no metadata rewrite. Additional non-formatter
+metadata rewrites still return `edit_would_change_other_content` before publishing
+or creating a backup. Formatter/metadata failure is `edit_format_unavailable`;
+no recovery grant or raw bypass is offered. Formatter normalization itself,
+inside or outside the target, is allowed. The encoding BOM remains preserved;
+source newlines and layout follow the ordinary destination formatter.
 
 The compact result includes state, verified revision/authoritative flag and
 independent indexing status, with no full source/diff/formatter messages or
@@ -199,7 +202,7 @@ literal echoes. `saved`/`saved_index_delayed` with authoritative=true means read
 matched the new raw-byte hash. `indexing.state=queued` is not an indexed/ready
 claim; index.state is the separate current observation. `noop` leaves bytes and
 backup unchanged. A normal published edit has the usual original/submitted
-backup and ownership. Known stale, missing/ambiguous and normalization refusals
+backup and ownership. Known stale, missing/ambiguous and metadata-policy refusals
 leave note bytes/backup count unchanged. Final config/revision/parent checks run
 before the targeted backup. As with all saves, unrelated external filesystem
 writers do not honor cooperative locks; this is not filesystem compare-and-swap.
