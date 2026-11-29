@@ -143,7 +143,18 @@ def test_sdk_preview_refusals_and_intervening_changes(tmp_path):
                     await refused({**args, 'path': '../outside.md'}, 'path_denied')
                     await refused({**args, 'actor': 'client'}, 'invalid_arguments')
                     await refused({**args, 'new_text': 'é' * 2049}, 'invalid_arguments')
-                    await refused({**args, 'new_text': '- ' + 'word ' * 818 + '\n\n'}, 'edit_preview_too_large')
+                    async def readonly_preview(arguments):
+                        current, info, rows = (wiki / path).read_bytes(), (wiki / path).stat(), accounting(data)
+                        result, value = await call('preview_edit_note', arguments)
+                        need(not result.is_error and value['state'] == 'preview'
+                             and len(value['new_text'].encode()) <= 4096, 'bounded_preview')
+                        need((wiki / path).read_bytes() == current and (wiki / path).stat().st_mtime_ns == info.st_mtime_ns
+                             and accounting(data) == rows, 'preview_accounting_unchanged')
+                        return value
+
+                    growth = {**args, 'new_text': '- ' + 'word ' * 818 + '\n\n'}
+                    value = await readonly_preview(growth)
+                    need(value['new_text'] == growth['new_text'], 'normalized_output_growth_keeps_bounded_caller_literal')
                     for body, needle in [('# Guard\n\naaaa\n', 'aaa'), ('# Guard\n\nword word\n', 'word')]:
                         (wiki / path).write_bytes(body.encode())
                         _, current = await call('read_note', {'path': path})
@@ -151,7 +162,8 @@ def test_sdk_preview_refusals_and_intervening_changes(tmp_path):
                     outside = '# Guard\n\n-   unrelated\n\n' + anchor + 'Tail.\n'
                     (wiki / path).write_bytes(outside.encode())
                     _, current = await call('read_note', {'path': path})
-                    await refused({**args, 'revision': current['revision']}, 'edit_would_change_other_content')
+                    value = await readonly_preview({**args, 'revision': current['revision']})
+                    need(value['new_text'] == replacement, 'exterior_formatting_keeps_caller_literal')
                     (wiki / path).write_bytes(raw)
                     _, current = await call('read_note', {'path': path})
                     args['revision'] = current['revision']
@@ -166,13 +178,22 @@ def test_sdk_preview_refusals_and_intervening_changes(tmp_path):
                     result, preview = await call('preview_edit_note', args)
                     need(not result.is_error, 'preview_before_settings_change')
                     (wiki / '.prettierrc.json').write_text('{"printWidth":40,"proseWrap":"always"}')
-                    await refused({**args, 'new_text': preview['new_text']}, 'edit_would_change_other_content', 'edit_note')
                     before = accounting(data)
                     result, new_preview = await call('preview_edit_note', args)
                     need(not result.is_error and new_preview['formatter_config'] != preview['formatter_config']
                          and new_preview['new_text'] != preview['new_text'] and accounting(data) == before,
-                         'actual_new_destination_settings_not_incidental_refusal')
-                    print(json.dumps({'new_preview_refusals': 'stale_missing_overlap_duplicate_outside_path_utf8_growth',
-                        'intervening_note_guard': 'revision_conflict', 'intervening_settings_guard': 'edit_would_change_other_content',
+                         'actual_new_destination_settings')
+                    # A preview is not a settings reservation. A later edit
+                    # independently prepares the literal with current settings.
+                    result, saved = await call('edit_note', {**args, 'new_text': preview['new_text']})
+                    expected = source.replace(anchor, new_preview['new_text'], 1).encode()
+                    _, reread = await call('read_note', {'path': path})
+                    need(not result.is_error and saved['authoritative'] and saved['revision'] == reread['revision']
+                         and saved['revision'] == '"' + hashlib.sha256(expected).hexdigest() + '"'
+                         and (wiki / path).read_bytes() == expected == reread['source'].encode(),
+                         'save_uses_current_settings_after_preview')
+                    print(json.dumps({'new_preview_refusals': 'stale_missing_overlap_duplicate_path_utf8',
+                        'intervening_note_guard': 'revision_conflict', 'intervening_settings': 'ordinary_reprepare',
+                        'exterior_and_growth_preview_allowed': True,
                         'all_refusals_readonly': True}), flush=True)
     asyncio.run(check())

@@ -132,8 +132,14 @@ def _literal_submission(current, old_text, new_text):
     return current.source[:start] + new_text + current.source[start + len(old_text):], start
 
 
-def _prepare_formatted(path, source, current, today):
+def _prepare_formatted(path, source, current, today, *, literal_edit=None):
     prepared = prepare_save_metadata(source, current.source if current else None, today)
+    # Retain literal-edit metadata/identity policy independently of formatting.
+    # Ordinary destination formatting may normalize any part of the note.
+    if literal_edit is not None:
+        start, old_text, new_text = literal_edit
+        if not _literal_matches(current, start, old_text, new_text, source, prepared, today):
+            raise StorageError('edit_would_change_other_content', 422)
     return format_source(path, prepared, current)
 
 
@@ -183,7 +189,12 @@ def save_note(actor, path, submitted_source, base_revision, mode="formatted", re
             else:
                 try:
                     today = wiki_date()
-                    result = _prepare_formatted(path, submitted_source, current, today)
+                    context = {'literal_edit': (start, old_text, new_text)} if literal_edit is not None else {}
+                    result = _prepare_formatted(path, submitted_source, current, today, **context)
+                except StorageError as error:
+                    if literal_edit is not None and error.reason_code == 'edit_would_change_other_content':
+                        return SaveResult('refused', '', base_revision, reason_code=error.reason_code, status=422)
+                    raise
                 except MetadataError as error:
                     if literal_edit is not None:
                         return SaveResult('refused', '', base_revision, reason_code='edit_format_unavailable', status=422)
@@ -194,9 +205,6 @@ def save_note(actor, path, submitted_source, base_revision, mode="formatted", re
                         return SaveResult('refused', '', base_revision, reason_code='edit_format_unavailable', status=422)
                     return failed_format(actor, path, submitted_source, base_revision, result)
                 candidate, diagnostics = result.source, result.diagnostics
-                if literal_edit is not None and not _literal_matches(current, start, old_text, new_text,
-                                                                     submitted_source, candidate, today):
-                    return SaveResult('refused', '', base_revision, reason_code='edit_would_change_other_content', status=422)
                 diff = "".join(difflib.unified_diff(submitted_source.splitlines(keepends=True),
                     candidate.splitlines(keepends=True), fromfile="submitted", tofile="saved"))
             # NoteSnapshot separates the encoding BOM; every source character

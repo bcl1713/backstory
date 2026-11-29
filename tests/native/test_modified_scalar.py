@@ -66,8 +66,18 @@ def test_stale_modified_large_edit(tmp_path, newline, bom):
                     result, stale = await call('edit_note', args)
                     require(result.is_error and stale['reason_code'] == 'revision_conflict' and
                             (wiki / 'large.md').read_bytes() == expected and len(backups()) == len(rows) + 1, 'stale_no_write_or_backup')
+                    (wiki / 'format.md').write_bytes(raw)
+                    _, current = await call('read_note', {'path': 'format.md'})
+                    prior = backups()
+                    result, normalized = await call('edit_note', {'path': 'format.md', 'revision': current['revision'],
+                        'old_text': anchor, 'new_text': replacement.replace('- Added', '-   Added')})
+                    _, reread = await call('read_note', {'path': 'format.md'})
+                    require(not result.is_error and normalized['authoritative'] and (wiki / 'format.md').read_bytes() == expected
+                            and bom + reread['source'].encode() == expected and normalized['revision'] == reread['revision'],
+                            'formatter_normalization_plus_date_saved')
+                    require(len(backups()) == len(prior) + 1 and backups()[-1] == ('format.md', current['revision'], raw),
+                            'normalized_save_original_backup')
                     for label, old, new in [
-                        ('format', anchor, replacement.replace('- Added', '-   Added')),
                         ('title', 'title: Synthetic nightly', 'title: Changed nightly'),
                         ('overlap', 'modified: 2000-01-01', 'modified: 1999-01-01'),
                     ]:
@@ -85,7 +95,7 @@ def test_stale_modified_large_edit(tmp_path, newline, bom):
                     print(json.dumps({'note_bytes': len(raw), 'bom': bool(bom), 'newline': 'crlf' if bom else 'lf',
                         'protocol': hello.protocol_version, 'tools': 29, 'exact_splice_plus_existing_date': True,
                         'normal_backup_delta': 1, 'authoritative_new_revision': True, 'indexing': saved['indexing']['state'],
-                        'stale_format_title_overlap_no_write_or_backup': True}))
+                        'formatter_normalization_saved': True, 'stale_title_overlap_no_write_or_backup': True}))
     asyncio.run(check())
 
 

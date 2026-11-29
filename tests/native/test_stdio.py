@@ -104,16 +104,28 @@ def test_targeted_large_note_edit_over_stdio(tmp_path, newline, bom):
                 await refused({**args, 'path': '../outside.md'}, 'path_denied')
                 for path, body, needle, reason in (
                     ('overlap.md', '# Overlap\n\naaaa\n', 'aaa', 'edit_ambiguous'),
-                    ('format.md', '# Format\n\n-   unstable\n\nMARKER-A\n', 'MARKER-A', 'edit_would_change_other_content'),
                     ('metadata.md', '---\ntitle: Before\nmodified: 2000-01-01\n---\n\n# Metadata\n\nMARKER-A\n', 'Before', 'edit_would_change_other_content')):
                     (wiki / path).write_bytes(body.replace('\n', newline).encode())
                     _, current = await call('read_note', {'path': path})
                     await refused({'path': path, 'revision': current['revision'], 'old_text': needle, 'new_text': 'replacement'}, reason)
+                original = '# Format\n\n-   unstable\n\nMARKER-A\n'.replace('\n', newline).encode()
+                (wiki / 'format.md').write_bytes(original)
+                _, current = await call('read_note', {'path': 'format.md'})
+                rows = backup_rows()
+                result, normalized = await call('edit_note', {'path': 'format.md', 'revision': current['revision'],
+                                                              'old_text': 'MARKER-A', 'new_text': 'replacement'})
+                expected_format = '# Format\n\n- unstable\n\nreplacement\n'.replace('\n', newline).encode()
+                _, reread = await call('read_note', {'path': 'format.md'})
+                assert not result.is_error and normalized['authoritative']
+                assert (wiki / 'format.md').read_bytes() == expected_format == reread['source'].encode()
+                assert normalized['revision'] == reread['revision'] == '"' + hashlib.sha256(expected_format).hexdigest() + '"'
+                assert len(backup_rows()) == len(rows) + 1 and backup_rows()[-1] == (current['revision'], original)
                 print(json.dumps({'note_bytes': len(before), 'bom': bom, 'newline': 'crlf' if bom else 'lf',
                     'discovered_edit': True, 'authoritative_new_revision': True, 'outside_span_bytes_unchanged': True,
                     'normal_backup_count_delta': 1, 'indexing': edited['indexing']['state'],
                     'observed_index': edited['index']['state'], 'compact_reply_bytes': len(json.dumps(edited)),
-                    'stale_missing_ambiguous_overlap_and_normalization_refused_without_backup': True}))
+                    'stale_missing_ambiguous_overlap_metadata_refused_without_backup': True,
+                    'ordinary_exterior_formatting_saved': True}))
     asyncio.run(check())
 
 
