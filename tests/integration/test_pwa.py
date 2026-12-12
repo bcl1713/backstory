@@ -19,7 +19,8 @@ def test_manifest_has_stable_root_launch_and_real_maskable_icons():
     assert manifest['name'] == manifest['short_name'] == 'Backstory'
     assert manifest['display'] == 'standalone'
     assert manifest['prefer_related_applications'] is False
-    assert manifest['theme_color'] == manifest['background_color'] == '#1a1b26'
+    tokens = json.loads(Path('node_modules/@bcl/design-system/tokens.json').read_text())
+    assert manifest['theme_color'] == manifest['background_color'] == tokens['themes']['dark']['bg-canvas']
     for size in (192, 512):
         icon = next(icon for icon in manifest['icons'] if icon['sizes'] == f'{size}x{size}')
         assert icon['type'] == 'image/png'
@@ -39,4 +40,6 @@ def test_install_metadata_on_login_and_authenticated_pages(client, reader, wiki)
         assert b'rel="manifest"' in response.content, route
         assert b'/static/manifest.webmanifest' in response.content
         assert b'name="theme-color"' in response.content
+        manifest = json.loads(Path(finders.find('manifest.webmanifest')).read_text())
+        assert f'content="{manifest["theme_color"]}"'.encode() in response.content
         assert response['Cache-Control'] == 'no-store'

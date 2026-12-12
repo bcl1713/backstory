@@ -107,7 +107,7 @@ class ImageWidget extends WidgetType {
       enlarge.className = 'lp-image-enlarge';
       enlarge.setAttribute('aria-label', `Enlarge image: ${label}`);
       enlarge.title = 'Enlarge image';
-      enlarge.textContent = '⛶';
+      enlarge.textContent = 'Zoom';
       const image = document.createElement('img');
       image.alt = this.image.label;
       image.loading = 'lazy';

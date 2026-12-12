@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { revealChrome } from './support/chrome.js';
 import { runtime } from './support/server.js';
+import { color, checkContrast } from './support/nocturne.js';
 
 const dark = `
 [colors.primary]
@@ -36,7 +37,41 @@ async function importTheme(page, source = dark, name = 'dracula.toml') {
 }
 const background = page => page.locator('body');
 
-test('imports a palette, preserves draft, history and geometry, remembers it and restores Tokyo Night', async ({ page }) => {
+test('Nocturne keeps editor and navigation readable in both modes', async ({ page }, info) => {
+  await login(page);
+  await revealChrome(page);
+  for (const mode of ['dark', 'light']) {
+    if (mode === 'light') await page.locator('html').evaluate(el => el.dataset.theme = 'light');
+    await expect(background(page)).toHaveCSS('background-color', color('bg-canvas', mode));
+    await expect(page.locator('.cm-content')).toHaveCSS('color', color('text-primary', mode));
+    await expect(page.locator('.lp-strong').first()).toHaveCSS('font-weight', '700');
+    for (const selector of ['.cm-content', '.lp-heading', '.lp-link', '.lp-code', '[data-editor-readiness]', '[data-save]', '[data-zen-toggle]', '[data-folder-sidebar] [aria-current=page]']) {
+      const item = page.locator(selector).first();
+      await expect(item).toBeVisible();
+      await checkContrast(item);
+    }
+    await page.screenshot({ path: info.outputPath('editor-' + mode + '.png') });
+  }
+});
+
+test('preview keeps third and sixth level headings distinct on the source grid', async ({ page }) => {
+  await login(page);
+  await page.locator('[data-markdown-editor]').evaluate(el => {
+    el.markdownEditor.setSource('Ordinary text\n\n### Third\n\n###### Sixth\n\nEnd');
+    el.markdownEditor.view.dispatch({ selection: { anchor: 0 } });
+  });
+  for (const mode of ['dark', 'light']) {
+    if (mode === 'light') await page.locator('html').evaluate(el => el.dataset.theme = 'light');
+    for (const level of [3, 6]) {
+      const heading = page.locator('.lp-h' + level);
+      await expect(heading).toHaveCSS('font-weight', '700');
+      await expect(heading).toHaveCSS('line-height', '24px');
+      await checkContrast(heading);
+    }
+  }
+});
+
+test('imports a palette, preserves draft, history and geometry, remembers it and restores Nocturne', async ({ page }) => {
   const disk = await readFile(`${runtime}/wiki/Slice.md`);
   const violations = [];
   await page.addInitScript(() => document.addEventListener('securitypolicyviolation', e => { window.themeCspViolations = [...(window.themeCspViolations || []), e.violatedDirective]; }));
@@ -70,10 +105,10 @@ test('imports a palette, preserves draft, history and geometry, remembers it and
   await page.goto('/search/');
   await expect(background(page)).toHaveCSS('background-color', 'rgb(40, 42, 54)');
   await page.locator('[data-settings-tools] > summary').click();
-  await page.getByRole('button', { name: 'Restore Tokyo Night', exact: true }).click();
-  await expect(background(page)).toHaveCSS('background-color', 'rgb(26, 27, 38)');
+  await page.getByRole('button', { name: 'Restore Nocturne', exact: true }).click();
+  await expect(background(page)).toHaveCSS('background-color', color('bg-canvas'));
   await page.reload();
-  await expect(background(page)).toHaveCSS('background-color', 'rgb(26, 27, 38)');
+  await expect(background(page)).toHaveCSS('background-color', color('bg-canvas'));
   expect(await page.evaluate(() => window.themeCspViolations || [])).toEqual([]);
   expect(violations).toEqual([]);
 });
@@ -123,7 +158,7 @@ test('inverse selections remain readable over raw block backgrounds', async ({ p
 test('corrupt browser preferences fall back safely without applying untrusted CSS', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('backstory.theme.v1', JSON.stringify({ version: 1, name: '<img src=x>', palette: { background: 'url(https://example.invalid/)' } })));
   await login(page);
-  await expect(background(page)).toHaveCSS('background-color', 'rgb(26, 27, 38)');
+  await expect(background(page)).toHaveCSS('background-color', color('bg-canvas'));
   await importTheme(page);
   await expect(background(page)).toHaveCSS('background-color', 'rgb(40, 42, 54)');
 });
@@ -136,6 +171,6 @@ test('unavailable storage still permits imports and reset with honest status', a
   await importTheme(page);
   await expect(background(page)).toHaveCSS('background-color', 'rgb(40, 42, 54)');
   await expect(page.locator('[data-theme-status]')).toContainText('cannot be remembered');
-  await page.getByRole('button', { name: 'Restore Tokyo Night', exact: true }).click();
-  await expect(background(page)).toHaveCSS('background-color', 'rgb(26, 27, 38)');
+  await page.getByRole('button', { name: 'Restore Nocturne', exact: true }).click();
+  await expect(background(page)).toHaveCSS('background-color', color('bg-canvas'));
 });

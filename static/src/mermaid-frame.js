@@ -2,7 +2,13 @@ import mermaid from 'mermaid';
 import { installFrameProtocol } from './mermaid-frame-protocol.js';
 import { safeSvg, svgViewport } from './mermaid-svg.js';
 import { DIAGRAM_LIMITS } from './mermaid-model.js';
-const config={startOnLoad:false,securityLevel:'strict',htmlLabels:false,theme:'default',fontFamily:'Arial, sans-serif',fontSize:16,logLevel:'fatal',suppressErrorRendering:true,maxTextSize:DIAGRAM_LIMITS.source,maxEdges:DIAGRAM_LIMITS.edges,arrowMarkerAbsolute:false,layout:'dagre',flowchart:{htmlLabels:false,useMaxWidth:true,defaultRenderer:'dagre-wrapper',curve:'linear'}, deterministicIds:true, deterministicIDSeed:'bounded-flowchart'};
+// The opaque document has no access to the parent's theme or preferences.
+// Keep its own light paper and ink together without extending the protocol.
+for (const token of ['bg-surface', 'bg-elevated', 'text-primary', 'text-muted']) {
+  document.body.style.setProperty('--' + token, BACKSTORY_DIAGRAM_THEME[token]);
+}
+document.body.style.backgroundColor = 'var(--bg-surface)';
+const config={startOnLoad:false,securityLevel:'strict',htmlLabels:false,theme:'default',fontFamily:'system-ui, sans-serif',fontSize:16,logLevel:'fatal',suppressErrorRendering:true,maxTextSize:DIAGRAM_LIMITS.source,maxEdges:DIAGRAM_LIMITS.edges,arrowMarkerAbsolute:false,layout:'dagre',flowchart:{htmlLabels:false,useMaxWidth:true,defaultRenderer:'dagre-wrapper',curve:'linear'}, deterministicIds:true, deterministicIDSeed:'bounded-flowchart'};
 config.secure=Object.keys(config);
 mermaid.initialize(config);
 installFrameProtocol(window, document.body.dataset.parentOrigin, async (canonical,stage)=>{

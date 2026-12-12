@@ -1,11 +1,11 @@
 # Editing in Zen
 
-Notes open in Zen: a centered writing column with a Tokyo Night Night background
+Notes open in Zen: a centered writing column with a Nocturne background
 and self-hosted JetBrains Mono. **Menu** reveals the file tree, Today, recently
 modified notes, presentation controls and draft tools. Use **Ctrl/⌘ Shift .** to
 toggle the same controls; **Escape** returns to the editor. A formatting proposal
-uses Escape first to dismiss the proposal. Format, Vim bindings and recovery/restore controls are under **Menu**. Only Menu
-and Save remain as persistent toolbar buttons; readiness and
+uses Escape first to dismiss the proposal. Format, Vim bindings and recovery/restore controls are under **Menu**.
+The toolbar keeps **Menu**, **Save**, **Upload image** and **Upload file** visible. Readiness and
 save status remain available while navigation is hidden. Save failures,
 formatting diagnostics, proposals, sign-in recovery and conflicts stay visible.
 
@@ -200,7 +200,7 @@ Open **Menu → Color scheme → Import Alacritty theme** and select a theme `.t
 file, for example from [Alacritty themes](https://github.com/alacritty/alacritty-theme).
 The editor, plain text fallback and wiki interface immediately use its colors.
 The choice is remembered in this browser for this Backstory installation;
-**Restore Tokyo Night** returns to the default. If browser storage is disabled,
+**Restore Nocturne** returns to the default. If browser storage is disabled,
 colors can still be changed for the current page. Theme changes preserve your
 draft, undo history, document bytes, formatting settings and writing-column size.
 
@@ -218,7 +218,7 @@ settings and referenced `import` files are ignored. If your `alacritty.toml` onl
 imports another theme, choose that theme's palette file directly.
 
 The default palette comes from
-[Tokyo Night Night](https://github.com/folke/tokyonight.nvim/blob/main/extras/windows_terminal/tokyonight_night.json).
+[Nocturne](https://github.com/bcl1713/design-system).
 [JetBrains Mono v2.304](https://github.com/JetBrains/JetBrainsMono/tree/v2.304)
 is included under the [SIL Open Font License](../assets/fonts/OFL.txt); builds
 copy the font and its license into local static assets. No font service is used.

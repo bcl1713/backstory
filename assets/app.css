@@ -1,37 +1,53 @@
 :root {
-  --background: #1a1b26;
-  --surface: #16161e;
-  --surface-raised: #24283b;
-  --foreground: #c0caf5;
-  --muted: #a9b1d6;
-  --border: #414868;
-  --link: #7aa2f7;
-  --focus: #e0af68;
-  --error: #f7768e;
-  --selection: #283457;
-  --selection-text: #c0caf5;
-  --cursor: #c0caf5;
-  --heading-1: #bb9af7;
-  --heading-2: #7aa2f7;
-  --heading-3: #7dcfff;
-  --heading-4: #9ece6a;
-  --heading-5: #e0af68;
-  --heading-6: #c0caf5;
-  --note-font: 'JetBrains Mono', ui-monospace, 'Cascadia Code', monospace;
+  --background: var(--bg-canvas);
+  --surface: var(--bg-surface);
+  --surface-raised: var(--bg-elevated);
+  --foreground: var(--text-primary);
+  --muted: var(--text-muted);
+  --border: var(--border-subtle);
+  --link: var(--accent-primary);
+  --focus: var(--accent-primary);
+  --error: var(--status-err);
+  --selection: var(--accent-primary);
+  --selection-text: var(--bg-canvas);
+  --cursor: var(--text-primary);
+  --heading-1: var(--accent-secondary);
+  --heading-2: var(--link);
+  --heading-3: var(--text-primary);
+  --heading-4: var(--accent-secondary);
+  --heading-5: var(--link);
+  --heading-6: var(--text-primary);
+  --note-font: 'JetBrains Mono', ui-monospace, monospace;
   color-scheme: dark;
-  font: 100%/1.5 var(--note-font);
+  font: 100%/1.5 var(--font-sans);
   color: var(--foreground);
   background: var(--background);
 }
-body { margin: 0; background: var(--background); }
-main { max-width: 48rem; margin: 3rem auto; padding: 1.5rem; }
+:root[data-theme="light"] {
+  color-scheme: light;
+  /* Sapphire works for focus rings but lacks contrast for small light-mode text. */
+  --link: var(--accent-secondary);
+  --selection: var(--text-primary);
+}
+body { margin: 0; }
+/* WebGL may sample these before the lazy graph layout stylesheet arrives. */
+.graph-panel {
+  --graph-node: var(--link);
+  --graph-destination: var(--heading-4);
+  --graph-edge: var(--muted);
+  --graph-highlight: var(--heading-3);
+  --graph-bloom: var(--link);
+}
+main { max-width: 48rem; margin: 1rem auto; padding: 1rem; }
 label, input, button { display: block; margin: .6rem 0; }
 input, textarea, button, select { font: inherit; padding: .5rem .8rem; }
-input, textarea, select { color: var(--foreground); background: var(--surface); border: 1px solid var(--border); border-radius: .25rem; max-width: 100%; }
-button { background: var(--surface-raised); color: var(--foreground); border: 1px solid var(--border); border-radius: .3rem; cursor: pointer; }
+input, textarea, select { color: var(--foreground); background: var(--surface); border: 1px solid var(--muted); border-radius: var(--radius-control); max-width: 100%; }
+button { background: var(--surface-raised); color: var(--foreground); border: 1px solid var(--border); border-radius: var(--radius-control); cursor: pointer; white-space: nowrap; }
+button[type=submit], [data-save] { background: var(--selection); color: var(--selection-text); border-color: var(--focus); }
+table, output, time, [role=status] { font-variant-numeric: tabular-nums; }
 a { color: var(--link); text-underline-offset: .2em; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
 .errorlist { color: var(--error); }
 ::selection { background: var(--selection); color: var(--selection-text); }
-pre, code { font-family: var(--note-font); }
+pre, code { font-family: 'JetBrains Mono', ui-monospace, monospace; }
 h1, h2, h3, h4, h5, h6 { overflow-wrap: anywhere; }

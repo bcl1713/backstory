@@ -1,6 +1,9 @@
 import { showGraphLayer, closeGraphLayer, graphControl, applyGraphFilter } from './support/graph.js';
 import { test, expect } from '@playwright/test';
 import { revealChrome } from './support/chrome.js';
+import { color, checkContrast } from './support/nocturne.js';
+import { contrast } from '../../static/src/theme-palette.js';
+import tokens from '@bcl/design-system/tokens.json' with { type: 'json' };
 
 test.use({ video: { mode: 'on', size: { width: 1180, height: 900 } } });
 const fixture = () => {
@@ -28,6 +31,55 @@ async function stub(page) {
   await page.route(/\/tools\/graph\/snapshot\//, route => route.fulfill({json:{...data.meta,nodes:data.nodes,edges:data.edges,next_cursor:null}}));
   return data;
 }
+
+test('Nocturne updates the mounted WebGL map and controls in place', async ({ page }, info) => {
+  await login(page);
+  await stub(page);
+  await page.goto('/notes/Slice.md');
+  await revealChrome(page);
+  await page.locator('[data-graph-open]').first().click();
+  const panel = page.locator('[data-graph-dialog]');
+  const map = panel.locator('[data-graph-map]');
+  await expect(map).toHaveAttribute('data-renderer', 'webgl');
+  await expect(map).toHaveAttribute('data-node-count', '239');
+  await showGraphLayer(panel, 'controls');
+  await graphControl(panel, 'Pause motion');
+  const camera = await map.getAttribute('data-camera-yaw');
+  for (const mode of ['dark', 'light']) {
+    if (mode === 'light') await page.locator('html').evaluate(el => el.dataset.theme = 'light');
+    await expect(map).toHaveCSS('background-color', color('bg-surface', mode));
+    await expect.poll(() => map.evaluate(el => el.graphView.theme.background)).toBe(color('bg-surface', mode).replaceAll(' ', ''));
+    await expect(map).toHaveAttribute('data-camera-yaw', camera);
+    await checkContrast(panel.locator('[data-graph-summary]'));
+    await checkContrast(panel.locator('[data-graph-toggle=controls]'));
+    await checkContrast(panel.locator('[data-graph-overlay=controls]'), 'borderTopColor', 3);
+    await page.screenshot({ path: info.outputPath('controls-' + mode + '.png') });
+    await closeGraphLayer(panel);
+    const frame = await map.evaluate(el => {
+      const view = el.graphView;
+      return { url: location.href, origin: performance.timeOrigin, visibility: document.visibilityState,
+        reduced: matchMedia('(prefers-reduced-motion: reduce)').matches, width: innerWidth, height: innerHeight,
+        theme: view.theme, calls: view.renderer.info.render.calls, triangles: view.renderer.info.render.triangles };
+    });
+    console.log(mode, frame);
+    const swatches = tokens.themes[mode];
+    for (const [key, token] of Object.entries({
+      node: mode === 'dark' ? 'accent-primary' : 'accent-secondary',
+      edge: 'text-muted', destination: 'accent-secondary', highlight: 'text-primary',
+      label: 'text-primary', focus: 'accent-primary',
+    })) {
+      expect(frame.theme[key]).toBe(color(token, mode).replaceAll(' ', ''));
+      const ratio = contrast(swatches[token], swatches['bg-surface']);
+      console.log(mode, key, 'on surface', ratio.toFixed(2));
+      expect(ratio).toBeGreaterThanOrEqual(['destination', 'label'].includes(key) ? 4.5 : 3);
+    }
+    expect(frame.theme.bloom).toBe(frame.theme.node);
+    expect(frame.visibility).toBe('visible');
+    expect(frame.triangles).toBeGreaterThan(0);
+    await page.screenshot({ path: info.outputPath('map-' + mode + '.png') });
+    await showGraphLayer(panel, 'controls');
+  }
+});
 
 test('bulk 3D graph retains selection, selection and camera, with theme, phone and context recovery evidence', async ({ page }, info) => {
   test.setTimeout(60000); await login(page); const data = await stub(page);
