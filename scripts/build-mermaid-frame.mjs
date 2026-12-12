@@ -1,5 +1,6 @@
 // Pinned, fail-closed loader pruning. See docs/mermaid-frame.md.
 import {build} from 'esbuild';
+import tokens from '@bcl/design-system/tokens.json' with {type:'json'};
 import {readFile,mkdir,writeFile,readdir,unlink,copyFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {resolve,relative} from 'node:path';
@@ -26,7 +27,11 @@ const plugin={name:'bounded-mermaid-loaders',setup(build){build.onLoad({filter:/
  });
  return{contents:code,loader:'js'};
 });}};
-const result=await build({entryPoints:['static/src/mermaid-frame.js'],outdir:'static/renderers',entryNames:'mermaid-frame-[hash]',bundle:true,format:'iife',platform:'browser',target:'es2022',splitting:false,minify:true,metafile:true,write:false,plugins:[plugin],legalComments:'eof',logLevel:'info'});
+// Mermaid's SVG and CSS templates contain spaces before newlines. Have esbuild
+// escape the newlines before hashing so the string values stay intact.
+const result=await build({
+  supported:{'template-literal':false},
+  define:{BACKSTORY_DIAGRAM_THEME:JSON.stringify(tokens.themes.light)},entryPoints:['static/src/mermaid-frame.js'],outdir:'static/renderers',entryNames:'mermaid-frame-[hash]',bundle:true,format:'iife',platform:'browser',target:'es2022',splitting:false,minify:true,metafile:true,write:false,plugins:[plugin],legalComments:'eof',logLevel:'info'});
 if(result.outputFiles.length!==1||allowed!==3)throw new Error('unexpected renderer asset graph');
 const outputs=Object.values(result.metafile.outputs);
 if(outputs.length!==1||outputs.some(o=>o.imports.length))throw new Error('external renderer import');

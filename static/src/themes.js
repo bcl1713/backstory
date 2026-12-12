@@ -16,9 +16,15 @@ export function mountThemes() {
     for (const token of applied) root.style.removeProperty(token === 'color-scheme' ? token : `--${token}`);
     applied = Object.keys(palette || {});
     for (const token of applied) root.style.setProperty(token === 'color-scheme' ? token : `--${token}`, palette[token]);
+    // The shared body base consumes these directly. Leave the validated v1
+    // storage format unchanged and release both overrides on reset.
+    for (const [name, key] of [['--bg-canvas', 'background'], ['--text-primary', 'foreground']]) {
+      if (palette) root.style.setProperty(name, palette[key]);
+      else root.style.removeProperty(name);
+    }
   };
   const displayName = name => typeof name === 'string' ? name.replace(/\.toml$/i, '').slice(0, 100).trim() || 'Imported theme' : 'Imported theme';
-  status.textContent = 'Tokyo Night (default).';
+  status.textContent = 'Nocturne (default).';
   try {
     const raw = localStorage.getItem(storageKey);
     if (raw) {
@@ -29,7 +35,7 @@ export function mountThemes() {
       status.textContent = `${displayName(saved.name)} · Remembered in this browser.`;
     }
   } catch {
-    status.textContent = 'Tokyo Night (default). Saved theme unavailable.';
+    status.textContent = 'Nocturne (default). Saved theme unavailable.';
   }
   controls.hidden = false;
   input.addEventListener('change', async () => {
@@ -59,9 +65,9 @@ export function mountThemes() {
     input.value = '';
     try {
       localStorage.removeItem(storageKey);
-      status.textContent = 'Tokyo Night (default) restored.';
+      status.textContent = 'Nocturne (default) restored.';
     } catch {
-      status.textContent = 'Tokyo Night restored for this page; this choice cannot be remembered because browser storage is unavailable.';
+      status.textContent = 'Nocturne restored for this page; this choice cannot be remembered because browser storage is unavailable.';
     }
   });
 }

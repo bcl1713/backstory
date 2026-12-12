@@ -12,21 +12,21 @@
 .cm-tooltip-autocomplete > ul > li { overflow: hidden; text-overflow: ellipsis; }
 .cm-tooltip-autocomplete > ul > li[aria-selected] { background: var(--selection) !important; color: var(--selection-text) !important; }
 [data-link-completion-status] { margin: .25rem 1.5rem; }
-.editor-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: .75rem 0; }
+.editor-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin: .75rem 0; }
 .editor-controls button { margin: 0; font-size: .875rem; }
 .editor-controls button[aria-pressed='true'] { border-color: var(--link); background: var(--selection); color: var(--selection-text); }
 .editor-help, [data-editor-readiness], [data-editor-status] { color: var(--muted); font-size: .8125rem; }
 [data-editor-readiness] { margin: .25rem 1.5rem .75rem; }
-[data-markdown-editor] { background: var(--background); border: 1px solid var(--border); border-radius: .35rem; }
+[data-markdown-editor] { background: var(--background); border: 1px solid var(--border); border-radius: var(--radius-control); }
 .cm-editor { font: inherit; color: var(--foreground); background: var(--background); }
 .cm-editor ::selection { color: var(--selection-text); }
 [data-theme-controls] { margin: 1rem 0; padding: .75rem 0; border-top: 1px solid var(--border); font-size: .8125rem; }
 [data-theme-controls] h2 { margin: 0; font-size: 1rem; }
 [data-theme-controls] input { width: 100%; padding: .5rem; }
 [data-theme-status] { overflow-wrap: anywhere; }
-.cm-editor .cm-scroller { font-family: var(--note-font); line-height: 1.5; }
+.cm-editor .cm-scroller { font-family: 'JetBrains Mono', ui-monospace, monospace; line-height: 1.5; }
 .cm-editor .cm-content, #source {
-  font-family: var(--note-font);
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
   font-size: 1rem;
   font-weight: 400;
   line-height: 1.5;
@@ -43,14 +43,16 @@
 .cm-editor.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground,
 .cm-editor .cm-selectionBackground { background: var(--selection); }
 .cm-editor .lp-heading {
-  font-family: inherit; font-size: inherit; font-weight: 400;
+  font-size: inherit; font-weight: 400;
   letter-spacing: inherit; line-height: inherit; margin: 0;
 }
 .lp-h1 { color: var(--heading-1); } .lp-h2 { color: var(--heading-2); }
 .lp-h3 { color: var(--heading-3); } .lp-h4 { color: var(--heading-4); }
 .lp-h5 { color: var(--heading-5); } .lp-h6 { color: var(--heading-6); }
 .lp-strong { color: var(--heading-3); } .lp-emphasis { font-style: italic; }
-.lp-code { background: var(--surface-raised); border-radius: .2rem; }
+/* These levels can share the body ink when Markdown markers are hidden. */
+.cm-editor .lp-h3, .cm-editor .lp-h6, .lp-strong { font-weight: 700; }
+.lp-code { background: var(--surface-raised); border-radius: var(--radius-control); }
 .lp-link { color: var(--link); text-decoration: underline; text-underline-offset: .2em; }
 .lp-rendered-link:not(a) { text-decoration-style: dotted; }
 .lp-link-missing, .lp-link-ambiguous, .lp-link-unavailable,
@@ -62,7 +64,7 @@
 .cm-editor .cm-line.lp-source-region::selection,
 .cm-editor .cm-line.lp-source-region ::selection { background: var(--selection) !important; color: var(--selection-text); }
 #source { display: block; box-sizing: border-box; width: 100%; min-height: 65vh; padding: 1.5rem; resize: vertical; }
-[data-format-proposal], [data-conflict], [data-reauth], [data-diagnostics-region] { margin: 1.5rem 0; padding: 1rem; border: 1px solid var(--border); border-radius: .35rem; background: var(--surface); overflow-wrap: anywhere; }
+[data-format-proposal], [data-conflict], [data-reauth], [data-diagnostics-region] { margin: 1.5rem 0; padding: 1rem; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); overflow-wrap: anywhere; }
 [data-conflict], [data-diagnostics-region], [data-reauth] { border-color: var(--error); }
 [data-format-proposal] textarea, [data-conflict] textarea { width: 100%; box-sizing: border-box; font: .875rem/1.5 var(--note-font); }
 [data-format-diff] { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 22rem; overflow: auto; font-size: .875rem; background: var(--surface-raised); padding: .75rem; }
@@ -81,12 +83,12 @@ button:disabled { opacity: .6; cursor: wait; }
 [data-settings-tools] > summary, [data-note-navigation] summary { box-sizing: border-box; padding: .6rem 0; }
 [data-folder-sidebar] { margin: 1rem 0; padding: .75rem 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
 [data-folder-sidebar] h2 { margin: 0 0 .5rem; font-size: 1rem; }
-[data-tree-actions] { display: flex; flex-wrap: wrap; gap: .35rem 1rem; margin-bottom: .5rem; }
+[data-tree-actions] { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin-bottom: .5rem; }
 .file-tree { max-height: 40dvh; overflow: auto; scrollbar-gutter: stable; }
 [data-folder-sidebar] ul { list-style: none; padding-left: .9rem; margin: 0; }
 [data-file-tree] > ul { padding-left: 0; }
 [data-folder-sidebar] summary { padding: .35rem .25rem; min-height: 0; font-weight: 400; }
-[data-folder-sidebar] li > a { padding: .35rem .25rem .35rem 1.1rem; text-decoration: none; border-radius: .2rem; }
+[data-folder-sidebar] li > a { padding: .35rem .25rem .35rem 1.1rem; text-decoration: none; border-radius: var(--radius-control); }
 [data-folder-sidebar] summary:hover, [data-folder-sidebar] li > a:hover { background: var(--surface-raised); }
 [data-folder-sidebar] li > a[aria-current='page'] { background: var(--selection); color: var(--selection-text); }
 .file-tree-current-folder > summary { color: var(--link); }
@@ -96,7 +98,7 @@ button:disabled { opacity: .6; cursor: wait; }
 .file-tree-more { font-size: .75rem; margin: .4rem .25rem; }
 [data-site-navigation] summary { cursor: pointer; font-weight: 400; min-height: 44px; }
 [data-breadcrumb] { overflow-wrap: anywhere; }
-.persistent-actions { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; padding: .5rem; background: var(--background); border-bottom: 1px solid var(--border); }
+.persistent-actions { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; padding: .5rem; background: var(--background); border-bottom: 1px solid var(--border); }
 .persistent-actions button, .persistent-actions p { margin: 0; }
 .persistent-actions p { flex: 1 1 10rem; }
 [data-file-upload-dialog] { overflow-wrap: anywhere; }
@@ -107,7 +109,9 @@ input[type=checkbox] { display: inline-block; min-height: auto; }
 .cm-content, #source { scroll-margin-top: 8rem; }
 .skip-link { display: inline-block; padding: .35rem 1rem; }
 .note-page .app-layout { max-width: none; }
-.note-page .app-layout main { max-width: calc(80ch + 3rem); margin: 0 auto; padding: 0; }
+/* Measure the column in the actual source font, including fallback metrics. */
+.note-page .app-layout main { font: 1rem/1.5 var(--note-font); max-width: calc(80ch + 3rem); margin: 0 auto; padding: 0; }
+:where(.note-page main > *) { font-family: 'Inter', ui-sans-serif, system-ui, sans-serif; }
 .note-page [data-markdown-editor] { border: 0; border-radius: 0; }
 .note-page .cm-editor .cm-content {
   box-sizing: content-box; flex: 0 1 auto;
@@ -119,7 +123,7 @@ input[type=checkbox] { display: inline-block; min-height: auto; }
 .note-page #source { border-color: transparent; border-radius: 0; }
 .note-page #source:focus-visible { border-color: var(--focus); }
 .note-page .skip-link { position: absolute; left: -10000px; }
-.note-page .skip-link:focus { position: relative; left: 0; }
+.note-page .skip-link:focus-visible { position: relative; left: 0; }
 /* The stylesheet is render-blocking; shell.js is deferred. Start quiet before
    enhancement arrives, without hiding navigation from no-JavaScript clients.
    Keep the class-based rules below as a fallback for older browsers. */
@@ -129,7 +133,7 @@ input[type=checkbox] { display: inline-block; min-height: auto; }
 }
 /* A real link keeps browsing available if the enhancement bundle fails. */
 .note-page.zen-enabled [data-navigation-fallback] { display: none; }
-[data-navigation-fallback] { box-sizing: border-box; min-height: 44px; padding: .5rem .8rem; border: 1px solid var(--border); border-radius: .3rem; background: var(--surface-raised); color: var(--foreground); text-decoration: none; }
+[data-navigation-fallback] { box-sizing: border-box; min-height: 44px; padding: .5rem .8rem; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface-raised); color: var(--foreground); text-decoration: none; }
 .note-page.zen-enabled:not(.chrome-open) .zen-chrome { display: none; }
 .note-page.zen-enabled:not(.chrome-open) .app-layout { grid-template-columns: minmax(0, 1fr); }
 .note-page .zen-chrome, .note-page [data-source-fallback] > label, .note-page [data-source-fallback] > p { margin-left: 1.5rem; margin-right: 1.5rem; }
@@ -148,8 +152,8 @@ input[type=checkbox] { display: inline-block; min-height: auto; }
   .app-layout { display: block; }
   .app-layout > aside { padding: .5rem .75rem; border-right: 0; border-bottom: 1px solid var(--border); }
   .app-layout main { padding: .75rem; }
-  .persistent-actions { gap: .35rem; }
-  .persistent-actions p { flex-basis: 100%; }
+  .note-page .persistent-actions { padding: .375rem .5rem; row-gap: .25rem; }
+  .persistent-actions button { font-size: .8125rem; padding-inline: .5rem; }
   [data-site-navigation] a { min-height: 44px; box-sizing: border-box; }
   [data-folder-sidebar] summary { min-height: 44px; box-sizing: border-box; }
   .note-page .cm-editor .cm-content { padding: 1rem; max-width: calc(100% - 2rem); }
@@ -163,7 +167,7 @@ input[type=checkbox] { display: inline-block; min-height: auto; }
     position: fixed; inset: 0 auto 0 0; z-index: 6;
     box-sizing: border-box; width: min(22rem, 100%); overflow-y: auto;
     padding: 7rem 1rem 1.5rem; background: var(--surface);
-    box-shadow: .5rem 0 1.5rem #0004;
+    border-inline-end: 1px solid var(--border);
   }
   .note-page .persistent-actions { z-index: 7; }
 }
@@ -194,20 +198,20 @@ input[type=checkbox] { display: inline-block; min-height: auto; }
 
 /* Transient note chooser: no permanent Zen-mode toolbar additions. */
 [data-quick-open] { color: var(--foreground); background: var(--background); width: min(42rem, 90vw); max-height: 80dvh; padding: 1.25rem; overflow: auto; }
-[data-quick-open]::backdrop { background: #0009; }
+[data-quick-open]::backdrop { background: color-mix(in srgb, var(--background) 75%, transparent); }
 [data-quick-open] input { width: 100%; box-sizing: border-box; }
 [data-quick-open-results] { padding-left: 1.25rem; }
 [data-quick-open-results] a { display: block; padding: .35rem; overflow-wrap: anywhere; }
 
 /* Image widgets stay within the note measure, including inline/list images. */
 .cm-editor .lp-image { display: inline-block; max-width: 100%; vertical-align: middle; white-space: normal; padding: .35rem 0; }
-.cm-editor .lp-image-enlarge { position: absolute; top: .35rem; right: 0; width: 44px; height: 44px; padding: 0; font-size: 1.4rem; background: var(--surface); cursor: zoom-in; }
+.cm-editor .lp-image-enlarge { position: absolute; top: .35rem; right: 0; width: 44px; height: 44px; padding: 0; font: .75rem var(--font-sans); background: var(--surface); cursor: zoom-in; }
 .cm-editor .lp-image img { display: block; max-width: 100%; max-height: 65vh; width: auto; height: auto; object-fit: contain; }
 .cm-editor .lp-image img[hidden] { display: none; }
 .cm-editor .lp-image:has(.lp-image-enlarge:not([hidden])) { box-sizing: border-box; padding-right: 48px; min-height: calc(44px + .7rem); }
 .cm-editor .lp-image-status { color: var(--muted); overflow-wrap: anywhere; }
 .lp-image-dialog { box-sizing: border-box; max-width: calc(100vw - 2rem); max-height: calc(100vh - 2rem); padding: .75rem; border: 1px solid var(--border); background: var(--surface); color: var(--foreground); overflow: auto; }
-.lp-image-dialog::backdrop { background: #000b; }
+.lp-image-dialog::backdrop { background: color-mix(in srgb, var(--background) 75%, transparent); }
 .lp-image-dialog > button { display: block; margin-bottom: .75rem; min-height: 44px; }
 .lp-image-dialog > img { display: block; max-width: 100%; max-height: calc(100vh - 7rem); width: auto; height: auto; object-fit: contain; }
 
@@ -215,7 +219,7 @@ input[type=checkbox] { display: inline-block; min-height: auto; }
 .lp-math { display: inline-block; box-sizing: border-box; max-width: 100%; vertical-align: middle; white-space: normal; }
 .lp-math > span:first-child, .lp-math-preview { max-width: 100%; }
 .lp-math-ready { display: inline-block; box-sizing: border-box; max-width: 100%; max-height: 65vh; overflow: auto; vertical-align: middle; }
-.lp-math math { font-family: math; font-size: 1.1em; }
+.lp-math math { font-size: 1.1em; }
 .lp-math-display { display: block; max-width: 100%; padding: .5rem 0; overflow: auto; }
 .lp-math-display .lp-math-ready { display: block; }
 .lp-math code { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -225,7 +229,7 @@ input[type=checkbox] { display: inline-block; min-height: auto; }
 .lp-diagram { display: block; box-sizing: border-box; max-width: 100%; width: calc(var(--diagram-width) + 1rem + 2px); margin: .75rem auto; padding: .5rem; border: 1px solid var(--border, currentColor); white-space: normal; }
 /* CodeMirror measures widget boxes without margins, as for .lp-table above. */
 .cm-editor .lp-diagram { margin: 0 auto; padding-block: 1.25rem; }
-.lp-diagram iframe { display: block; width: 100%; max-width: 100%; height: 12rem; border: 0; background: #fff; }
+.lp-diagram iframe { display: block; width: 100%; max-width: 100%; height: 12rem; border: 0; background: var(--surface); }
 .lp-diagram-source { display: block; max-height: 22rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
 .lp-diagram-source[hidden], .lp-diagram button[hidden] { display: none; }
 .lp-diagram-status { display: block; font-size: .85em; margin: .25rem 0; }
@@ -236,12 +240,12 @@ input[type=checkbox] { display: inline-block; min-height: auto; }
 .lp-direct-edit iframe { pointer-events: none; }
 .lp-direct-edit:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
 .lp-direct-edit > .lp-source-edit { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; margin: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.lp-direct-edit > .lp-source-edit:focus-visible { top: 0; left: 0; z-index: 1; width: 32px; height: 32px; min-height: 32px; padding: 0; clip-path: none; font-size: 1.2rem; background: var(--surface); color: var(--foreground); outline: 2px solid var(--focus); }
+.lp-direct-edit > .lp-source-edit:focus-visible { top: 0; left: 0; z-index: 1; width: 32px; height: 32px; min-height: 32px; padding: 0; clip-path: none; font: .75rem var(--font-sans); background: var(--surface); color: var(--foreground); outline: 2px solid var(--focus); }
 .lp-math:not(.lp-math-display) > .lp-source-edit:focus-visible { left: 50%; transform: translateX(-50%); }
 
 .image-upload-dialog { max-width: min(34rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); overflow: auto; box-sizing: border-box; }
 .image-upload-dialog input, .image-upload-dialog textarea { box-sizing: border-box; width: 100%; max-width: 100%; }
-.image-upload-dialog::backdrop { background: #0009; }
+.image-upload-dialog::backdrop { background: color-mix(in srgb, var(--background) 75%, transparent); }
 
 /* Source-backed code stays in the native editor: no nested scrolling surface. */
 .cm-editor .cm-line.lp-code-line { background: var(--surface); padding-inline: .75rem; overflow-wrap: anywhere; }

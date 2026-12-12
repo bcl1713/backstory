@@ -17,7 +17,7 @@ function geometry(count, color = false, alpha = false) {
 // element. Directed arrow triangles have their own shared position/color buffers.
 export function createGraphBatches(nodes, edges) {
   const group = new THREE.Group();
-  const marks = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0xffffff }), nodes.length);
+  const marks = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshBasicMaterial(), nodes.length);
   marks.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   const lines = new THREE.LineSegments(geometry(edges.length * 2, true, true), new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: .62, depthWrite: false }));
   const arrows = new THREE.Mesh(geometry(edges.length * 3, true, true), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: .85, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }));
@@ -122,15 +122,15 @@ export class GraphView {
     const style = getComputedStyle(this.container), ctx = this.swatchContext;
     this.labelMetrics?.clear();
     this.fontFamily = style.fontFamily || 'sans-serif';
-    const read = (token, fallback) => {
+    const read = (token, fallback = style.color) => {
       const value = style.getPropertyValue(token).trim() || fallback;
-      if (!ctx) return fallback;
+      if (!ctx) return value;
       ctx.clearRect(0, 0, 1, 1); ctx.fillStyle = fallback; ctx.fillStyle = value; ctx.fillRect(0, 0, 1, 1);
       const rgb = ctx.getImageData(0, 0, 1, 1).data;
       return `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
     };
-    this.theme = { background: read('--surface', '#141820'), node: read('--graph-node', '#8ab4f8'), edge: read('--graph-edge', '#8a919d'),
-      destination: read('--graph-destination', '#81c995'), highlight: read('--graph-highlight', '#c5a5ff'), bloom: read('--graph-bloom', '#8ab4f8'), label: read('--foreground', '#e8e8e8'), focus: read('--focus', '#f4c95d') };
+    this.theme = { background: read('--surface', style.backgroundColor), node: read('--graph-node'), edge: read('--graph-edge'),
+      destination: read('--graph-destination'), highlight: read('--graph-highlight'), bloom: read('--graph-bloom'), label: read('--foreground'), focus: read('--focus') };
     // System colors resolve through CSS; Canvas ensures WebGL itself does not
     // suppress the user's forced palette or leave faint halos behind.
     if (this.forced.matches && ctx) {

@@ -96,7 +96,9 @@ export function parseAlacrittyTheme(source) {
   theme.cursor = contrast(cursorColor, background) >= 3 ? cursorColor : foreground;
   theme.selection = cellColor(selection.background, mix(background, foreground, .2));
   const selectionText = cellColor(selection.text, foreground);
-  theme['selection-text'] = [selectionText, foreground, background, '#000000', '#ffffff'].find(color => contrast(color, theme.selection) >= 4.5);
+  // Imported selection colors can require the full channel range to reach AA.
+  const extremes = [0, 255].map(channel => '#' + channel.toString(16).padStart(2, '0').repeat(3));
+  theme['selection-text'] = [selectionText, foreground, background, ...extremes].find(color => contrast(color, theme.selection) >= 4.5);
   theme['color-scheme'] = luminance(background) > .179 ? 'light' : 'dark';
   return validateTheme(theme);
 }

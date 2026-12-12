@@ -1,4 +1,5 @@
 import {test,expect} from '@playwright/test';
+import {color} from './support/nocturne.js';
 import {readFileSync} from 'node:fs';
 import {browserOrigin,runtime} from './support/server.js';
 import {expireSession} from './support/session.js';
@@ -31,6 +32,8 @@ test('authenticated opaque frame renders fixed classic bundle, frame-local SVG a
  try{await expect.poll(()=>page.evaluate(()=>window.diagramStatus)).toBe('ok');}
  finally{await test.info().attach('mermaid-renderer-diagnostic.json',{body:JSON.stringify(diagnostics,null,2),contentType:'application/json'});}
  const frame=page.frameLocator('iframe');await expect(frame.locator('svg')).toBeVisible();await expect(page.locator('svg')).toHaveCount(0);
+ await expect(frame.locator('body')).toHaveCSS('background-color',color('bg-surface','light'));
+ await expect(frame.locator('svg text').first()).toHaveCSS('fill',color('text-primary','light'));
  await expect(page.locator('iframe')).toHaveAttribute('sandbox','allow-scripts');
  const child=page.frames().find(f=>f.url().endsWith('/renderers/mermaid-frame/'));
  expect(await child.evaluate(()=>{let denied=false;try{void parent.document.body;}catch{denied=true;}return{origin:self.origin,denied};})).toEqual({origin:'null',denied:true});

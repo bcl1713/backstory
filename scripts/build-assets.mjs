@@ -1,5 +1,31 @@
 import { build } from 'esbuild';
-import { mkdir, copyFile } from 'node:fs/promises';
+import { mkdir, copyFile, readFile, writeFile } from 'node:fs/promises';
+import { compile } from 'tailwindcss';
+import tokens from '@bcl/design-system/tokens.json' with { type: 'json' };
+
+// Load the shared base without Tailwind Preflight resetting native controls,
+// Markdown lists, dialogs and the CodeMirror measurement grid.
+const theme = await compile('@import "@bcl/design-system/web/theme.css";', {
+  async loadStylesheet(id, base) {
+    if (id === 'tailwindcss') return { base, path: id, content: '@tailwind utilities;' };
+    const path = import.meta.resolve(id);
+    return { base, path, content: await readFile(new URL(path), 'utf8') };
+  },
+});
+// Only exact upstream declarations qualify as generated token lines.
+const shared = theme.build([]).split('\n').map(line => {
+  // Tailwind emits inline radius aliases back onto :root. A self-reference
+  // would invalidate the actual lengths declared by the theme.
+  if (/^\s*--(radius-control|radius-card): var\(--\1\);$/.test(line)) return '';
+  if (line.trim() === 'font-family: var(--font-sans);') {
+    return line + ' /* lint-tokens:allow shared font variable */';
+  }
+  const match = line.match(/^\s*--([\w-]+): (#[\da-f]+);$/i);
+  if (match && Object.values(tokens.themes).some(mode => mode[match[1]] === match[2])) {
+    return line + ' /* lint-tokens:allow generated from @bcl/design-system */';
+  }
+  return line;
+}).join('\n');
 await build({
   entryPoints: ['static/src/app.css', 'static/src/editor.js', 'static/src/editor-startup.js', 'static/src/shell.js', 'static/src/connectivity.js', 'static/src/wiki-tools.js', 'static/src/math-preview-page.js', 'static/src/diagram-preview-page.js'],
   outdir: 'static',
@@ -10,6 +36,8 @@ await build({
   minify: true,
   logLevel: 'info',
 });
+
+await writeFile('static/app.css', shared + '\n' + await readFile('static/app.css', 'utf8'));
 
 // Separate ESM entry: the editor's IIFE import stays a real lazy local load.
 await build({ entryPoints: ['static/src/math-renderer.js'], outdir: 'static', bundle: true, format: 'esm', minify: true, logLevel: 'info' });
