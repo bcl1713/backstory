@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { resolveConfiguration } from '../../formatter/config.mjs';
+import { escape, minimatch } from 'minimatch';
 
 test('config reader rejects executable directives and bounded reference cycles', () => {
   for (const files of [
@@ -84,4 +85,23 @@ test('snapshot caps, missing references and arbitrary note files fail closed', (
 test('a configured gitignore filename selects only that relative ignore file', () => {
   const files = {'.markdownlint-cli2.jsonc':'{"gitignore":".gitignore"}', '.gitignore':'unrelated.md\n','nested/.gitignore':'note.md\n'};
   assert.equal(resolveConfiguration('nested/note.md',files).lintSkipped,false);
+});
+
+// Dependency regression GHSA-c859-jr93-m5j4. Config patterns themselves are globs.
+test('escaping a leading hash or bang preserves literal filename matching', () => {
+  for (const name of ['#draft.md', '!draft.md']) {
+    const pattern = escape(name);
+    assert.equal(minimatch(name, pattern), true);
+    assert.equal(minimatch('other.md', pattern), false);
+  }
+});
+
+test('wildcard overrides compile at the configuration limit and reject longer patterns', () => {
+  const files = pattern => ({
+    '.prettierrc': JSON.stringify({overrides: [{files: pattern, options: {printWidth: 42}}]}),
+  });
+  const pattern = '*/'.repeat(510) + '*.md';
+  const path = 'nested/note.md';
+  assert.equal(resolveConfiguration(path, files(pattern)).prettier.printWidth, undefined);
+  assert.throws(() => resolveConfiguration(path, files('*' + pattern)), /bounded relative pattern/);
 });

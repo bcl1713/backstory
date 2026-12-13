@@ -35,8 +35,8 @@ d3-zoom-3.0.0-LICENSE
 dagre-d3-es-7.0.14-LICENSE.md
 dayjs-1.11.23-LICENSE
 delaunator-5.1.0-LICENSE
-dompurify-3.4.17-LICENSE
-dompurify-3.4.17-LICENSE-MPL
+dompurify-3.5.1-LICENSE
+dompurify-3.5.1-LICENSE-MPL
 es-toolkit-1.53.1-LICENSE
 internmap-2.0.3-LICENSE
 khroma-2.1.0-license
