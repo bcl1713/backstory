@@ -36,7 +36,7 @@
     "katex": "0.19.1",
     "markdownlint-cli2": "0.24.0",
     "mermaid": "12.2.0",
-    "minimatch": "11.0.1",
+    "minimatch": "11.0.13",
     "prettier": "3.9.10",
     "smol-toml": "1.9.1",
     "three": "0.183.2",

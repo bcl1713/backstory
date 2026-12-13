@@ -16,3 +16,14 @@ test('renderer is one content-hashed classic bundle with no runtime asset graph'
  assert.doesNotThrow(()=>new vm.Script(code));
  assert.doesNotMatch(code,/\bimport\s*\(|\bimportScripts\s*\(|\bnew\s+(?:Shared)?Worker\s*\(|\bfetch\s*\(|\bWebAssembly\b/);
 });
+
+test('shipped Mermaid frame contains the locked DOMPurify outside both template bypass ranges', () => {
+  const root = new URL('../../', import.meta.url);
+  const lock = JSON.parse(readFileSync(new URL('package-lock.json', root)));
+  const version = lock.packages['node_modules/dompurify'].version;
+  const [major, minor] = version.split('.').map(Number);
+  assert.ok(major > 3 || (major === 3 && minor >= 5), `affected DOMPurify ${version}`);
+  const manifest = JSON.parse(readFileSync(new URL('static/renderers/manifest.json', root)));
+  const code = readFileSync(new URL(manifest.frame, new URL('static/renderers/', root)), 'utf8');
+  assert.deepEqual([...code.matchAll(/@license DOMPurify (\S+)/g)].map(match => match[1]), [version]);
+});
