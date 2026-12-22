@@ -270,6 +270,57 @@ def test_single_note_with_repaired_outgoing_links_recovers_after_final_database_
     assert commit(reader, op)['state'] == 'completed'
 
 
+@pytest.mark.parametrize('recovery', ['rollback', 'resume', 'retry_rollback', 'tampered'])
+@pytest.mark.parametrize('subfolder', ['', 'Sub'])
+def test_interrupted_folder_move_with_rewritten_descendant(reader, wiki, monkeypatch, recovery, subfolder):
+    (wiki / 'From' / subfolder).mkdir(parents=True)
+    (wiki / 'Archive').mkdir()
+    (wiki / 'asset.png').write_bytes(b'asset')
+    original = wiki / 'From' / subfolder / 'Note.md'
+    moved = wiki / 'Archive/To' / subfolder / 'Note.md'
+    before = b'[asset](../../asset.png)\n' if subfolder else b'[asset](../asset.png)\n'
+    after = b'[asset](../../../asset.png)\n' if subfolder else b'[asset](../../asset.png)\n'
+    original.write_bytes(before)
+    op = preview(reader, 'From', 'Archive/To')
+
+    def fail_sync(*args, **kwargs):
+        raise OSError('interrupted after link repair')
+
+    with monkeypatch.context() as patch:
+        patch.setattr(service(), '_sync_directories', fail_sync)
+        assert commit(reader, op)['state'] == 'recovery_required'
+    assert moved.read_bytes() == after
+    if recovery == 'resume':
+        assert commit(reader, op)['state'] == 'completed'
+        assert moved.read_bytes() == after
+        return
+
+    if recovery == 'rollback':
+        result = service().rollback_move(actor(reader), op.pk)
+    else:
+        rename = service()._rename_noreplace
+
+        def interrupt_rename(*args, **kwargs):
+            rename(*args, **kwargs)
+            raise OSError('lost rollback rename acknowledgement')
+
+        with monkeypatch.context() as patch:
+            patch.setattr(service(), '_rename_noreplace', interrupt_rename)
+            assert service().rollback_move(actor(reader), op.pk)['state'] == 'recovery_required'
+        assert original.read_bytes() == before
+        if recovery == 'tampered':
+            # Change ctime alone while retaining the inode, bytes and final mode.
+            mode = original.stat().st_mode
+            original.chmod(mode ^ 0o100)
+            original.chmod(mode)
+            assert commit(reader, op)['reason_code'] == 'move_recovery_conflict'
+            return
+        result = commit(reader, op)
+    assert original.read_bytes() == before
+    assert not moved.parent.exists()
+    assert result['state'] == 'cancelled', result
+
+
 def test_rollback_restores_partial_link_updates_and_rename(reader, wiki, monkeypatch):
     (wiki / 'Folder').mkdir()
     (wiki / 'From.md').write_text('[asset](asset.png)\n')
@@ -409,3 +460,77 @@ def test_resume_cannot_claim_completion_while_directory_sync_still_fails(reader,
     assert commit(reader, op)['state'] == 'recovery_required'
     monkeypatch.setattr(os, 'fsync', real)
     assert commit(reader, op)['state'] == 'completed'
+
+
+@pytest.mark.parametrize('case', ['empty', 'nested', 'reused', 'unrecorded'])
+@pytest.mark.parametrize('rollback', [False, True])
+def test_folder_rename_crash(reader, wiki, monkeypatch, case, rollback):
+    import os
+
+    source, destination = wiki / 'From', wiki / 'To'
+    source.mkdir()
+    if case == 'nested':
+        (source / 'Sub').mkdir()
+        (source / 'Sub/Note.md').write_text('original')
+    op = preview(reader, 'From', 'To')
+    rename = service()._rename_noreplace
+
+    def interrupt(src, dst, on_renamed=None):
+        rename(src, dst, None if case == 'unrecorded' else on_renamed)
+        raise OSError('interrupted after rename')
+
+    with monkeypatch.context() as patch:
+        patch.setattr(service(), '_rename_noreplace', interrupt)
+        assert commit(reader, op)['state'] == 'recovery_required'
+    assert destination.is_dir() and not source.exists()
+    if case == 'reused':
+        original = destination.stat()
+        destination.rmdir()
+        destination.mkdir()
+        replacement = destination.stat()
+        fingerprint = service()._fingerprint
+
+        def reused(info):
+            if os.path.samestat(info, replacement):
+                return fingerprint(original)[:5] + [original.st_ctime_ns + 1]
+            return fingerprint(info)
+
+        monkeypatch.setattr(service(), '_fingerprint', reused)
+
+    result = service().rollback_move(actor(reader), op.pk) if rollback else commit(reader, op)
+    if case in {'reused', 'unrecorded'}:
+        assert result['reason_code'] == 'move_recovery_conflict'
+        assert destination.is_dir() and not source.exists()
+        op.refresh_from_db()
+        assert op.state == 'recovery_required' and 'witnesses' in op.plan
+    else:
+        assert result['state'] == ('cancelled' if rollback else 'completed')
+        root = source if rollback else destination
+        assert root.is_dir()
+        if case == 'nested':
+            assert (root / 'Sub/Note.md').read_text() == 'original'
+
+
+@pytest.mark.parametrize('failure', ['cleanup', 'validation'])
+def test_rollback_intent_survives_early_failure(reader, wiki, monkeypatch, failure):
+    from wiki import staging
+
+    (wiki / 'From.md').write_text('original')
+    op = preview(reader, 'From.md', 'To.md')
+
+    def interrupt(*args, **kwargs):
+        raise OSError('interrupted')
+
+    with monkeypatch.context() as patch:
+        patch.setattr(service(), '_sync_directories', interrupt)
+        assert commit(reader, op)['state'] == 'recovery_required'
+    with monkeypatch.context() as patch:
+        if failure == 'cleanup':
+            patch.setattr(staging, 'cleanup_staged_saves', interrupt)
+        else:
+            patch.setattr(service(), '_validate_recovery_inventory', interrupt)
+        assert service().rollback_move(actor(reader), op.pk)['state'] == 'recovery_required'
+    assert (wiki / 'To.md').exists()
+    assert commit(reader, op)['state'] == 'cancelled'
+    assert (wiki / 'From.md').read_text() == 'original'
+    assert not (wiki / 'To.md').exists()

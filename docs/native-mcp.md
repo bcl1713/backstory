@@ -32,10 +32,24 @@ owners. Old paths may match unrelated notes in the new wiki. Journal entries
 can describe the previous wiki, and unresolved operations can still block writes.
 Use a separate data directory for independent history.
 
-Move and removal recovery still check each operation's recorded evidence.
-A restore or rollback can fail after a remount or wiki change. Keep the original
-wiki and data directory together for recovery. Do not rewrite journal evidence
-to make it match a new mount.
+Move recovery verifies the identities of the wiki marker, root directory and
+affected files and moved folders recorded for each operation. Moves with
+older journals that lack marker evidence cannot safely resume or roll back. Backstory retains these
+journals, which may block writes. Removal recovery also checks
+each operation's recorded evidence. A remount that changes the device number
+can stop recovery even while ordinary native access remains available.
+
+Recovery checks inode change time (ctime) for files and moved directories.
+Moving an entry aside and putting it back can invalidate that evidence.
+If a process stops after a rename or staged write but before recording the
+new fingerprints, automatic retry and rollback can both stop with
+`move_recovery_conflict`. The journal and backups remain available.
+
+Once the journal records a rollback request, retries continue rollback even
+if cleanup or validation failed on the first attempt.
+
+Keep the original wiki and data directory together for recovery. Do not rewrite
+journal evidence to make it match a new mount.
 
 ## Installation and explicit launch
 

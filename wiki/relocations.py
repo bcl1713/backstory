@@ -260,9 +260,20 @@ def _preflight(source, destination):
     return source_info, destination_parent
 
 
+def _verify_context(plan):
+    from .move_previews import _storage_context
+    # Directory times change during our own writes. Legacy plans lack marker
+    # evidence and cannot safely acquire it from the currently mounted wiki.
+    current = _storage_context()
+    if current['root'] != plan['witnesses'][''][:2] or current['marker'] != plan.get('marker'):
+        raise _conflict()
+
+
 def _plan(source, destination):
     from .relocation_links import rewrite_links
+    from .move_previews import _storage_context
     source_info, destination_parent = _preflight(source, destination)
+    marker = _storage_context()['marker']
     witnesses, notes, inventory = _scan(source)
     if not inventory:
         raise StorageError('not_found', 404)
@@ -307,8 +318,9 @@ def _plan(source, destination):
             changes.append({'path': path, 'destination': new_path, 'before': _bytes(snapshot.raw_bytes), 'after': _bytes(output),
                 'mode': stat.S_IMODE(witnesses[path][2]), 'links': updates,
                 'diff': ''.join(difflib.unified_diff(snapshot.source.splitlines(keepends=True), revised.splitlines(keepends=True), fromfile=path, tofile=new_path))})
-    plan = {'source': source, 'destination': destination, 'policy': policy_version(), 'source_identity': _fingerprint(source_info),
+    plan = {'marker': marker, 'source': source, 'destination': destination, 'policy': policy_version(), 'source_identity': _fingerprint(source_info),
         'destination_parent': destination_parent, 'witnesses': witnesses, 'inventory': inventory, 'mapping': mapping, 'changes': changes}
+    _verify_context(plan)
     if len(json.dumps(plan).encode()) > MAX_BYTES * 2:
         raise StorageError('move_inventory_limit', 413)
     # Normalize tuple-valued parser positions to the persisted JSON shape.
@@ -346,7 +358,7 @@ def preview_move(actor, source, destination):
         raise _os_error(error) from None
 
 
-def _rename_noreplace(source, destination):
+def _rename_noreplace(source, destination, on_renamed=None):
     """Linux renameat2 refuses every collision, including an empty folder."""
     source_parent, _, source_name = source.rpartition('/')
     target_parent, _, target_name = destination.rpartition('/')
@@ -362,19 +374,66 @@ def _rename_noreplace(source, destination):
             if code in {errno.EEXIST, errno.ENOTEMPTY}:
                 raise StorageError('destination_exists', 409)
             raise OSError(code, 'relocation rename failed')
+        if on_renamed is not None:
+            on_renamed()
         os.fsync(src)
         os.fsync(dst)
 
 
-def _publish_change(path, original, output, mode):
+def _entry_identity(plan, path, original):
+    # A moved root needs evidence from the rename itself. Its preview
+    # fingerprint is valid only at the original path.
+    files = plan.get('current_files', {})
+    if path == plan['destination'] or (path == plan['source'] and plan['destination'] in files):
+        return files.get(path)
+    return files.get(path, original[:6])
+
+
+def _rename_root(operation, source, destination):
+    plan = operation.plan
+    # Pin the reviewed inode across rename. Only the live descriptor can
+    # attest the new ctime without trusting a reopened destination.
+    parent, _, name = source.rpartition('/')
+    with open_directory(parent) as directory:
+        fd = os.open(name, os.O_PATH | os.O_NOFOLLOW, dir_fd=directory)
+        try:
+            expected = _entry_identity(plan, source, plan['source_identity'])
+            if _fingerprint(os.fstat(fd)) != expected:
+                raise _conflict(source)
+
+            def record_rename():
+                current = _fingerprint(os.fstat(fd))
+                if current[:5] != expected[:5]:
+                    raise _conflict(destination)
+                files = plan.setdefault('current_files', {})
+                files.pop(source, None)
+                files[destination] = current
+                operation.save(update_fields=['plan'])
+
+            _rename_noreplace(source, destination, record_rename)
+        finally:
+            os.close(fd)
+
+
+def _publish_change(path, operation, item, target):
     with application_lock('note:' + path):
-        _publish_change_locked(path, original, output, mode)
+        _publish_change_locked(path, operation, item, target)
 
 
-def _publish_change_locked(path, original, output, mode):
+def _publish_change_locked(path, operation, item, target):
     from .staging import register_stage, finish_stage
+    mode = item['mode']
+    output = _raw(item[target])
+    original = _raw(item['before' if target == 'after' else 'after'])
     parent, _, name = path.rpartition('/')
     with open_directory(parent) as directory:
+        plan = operation.plan
+        moved_parent = _inside(parent, operation.destination)
+        if moved_parent:
+            original_parent = item['path'].rpartition('/')[0]
+            expected_parent = _entry_identity(plan, parent, plan['witnesses'][original_parent])
+            if _fingerprint(os.fstat(directory)) != expected_parent:
+                raise _conflict(parent)
         temporary = '.backstory-tmp-' + secrets.token_hex(16)
         fd = None
         register_stage(path, temporary)
@@ -386,14 +445,24 @@ def _publish_change_locked(path, original, output, mode):
                 stream.write(output)
                 stream.flush()
                 os.fsync(stream.fileno())
-            current = read_note(path)
-            if current.raw_bytes != original:
-                raise StorageError('move_recovery_conflict', 409)
-            with open_directory(parent) as fresh:
-                if (os.fstat(fresh).st_dev, os.fstat(fresh).st_ino) != (os.fstat(directory).st_dev, os.fstat(directory).st_ino):
-                    raise StorageError('parent_changed', 409)
-            os.replace(temporary, name, src_dir_fd=directory, dst_dir_fd=directory)
-            os.fsync(directory)
+                _verify_context(operation.plan)
+                expected = _entry_identity(operation.plan, path, operation.plan['witnesses'][item['path']])
+                current = _stat(path)
+                if current is None or _fingerprint(current) != expected or read_note(path).raw_bytes != original:
+                    raise _conflict(path)
+                with open_directory(parent) as fresh:
+                    if (os.fstat(fresh).st_dev, os.fstat(fresh).st_ino) != (os.fstat(directory).st_dev, os.fstat(directory).st_ino):
+                        raise StorageError('parent_changed', 409)
+                os.replace(temporary, name, src_dir_fd=directory, dst_dir_fd=directory)
+                # A discarded stage can have its inode reused. Record only
+                # the published file, including its post-replace ctime.
+                operation.plan.setdefault('current_files', {})[path] = _fingerprint(os.fstat(stream.fileno()))
+                if moved_parent:
+                    # Staging and replacing a child change its pinned parent's times.
+                    plan['current_files'][parent] = _fingerprint(os.fstat(directory))
+                item['published'] = target
+                operation.save(update_fields=['plan'])
+                os.fsync(directory)
         finally:
             if fd is not None:
                 os.close(fd)
@@ -439,7 +508,7 @@ def _relocate(operation):
     plan = operation.plan
     if policy_version() != plan['policy']:
         raise StorageError('move_policy_changed', 409)
-    require_ready()
+    _verify_context(plan)
     with open_directory(operation.destination.rpartition('/')[0]) as directory:
         if [os.fstat(directory).st_dev, os.fstat(directory).st_ino] != plan['destination_parent']:
             raise StorageError('parent_changed', 409)
@@ -464,12 +533,10 @@ def _relocate(operation):
                 if len(changed) == 20:
                     break
             raise _conflict(*changed)
-        _rename_noreplace(operation.source, operation.destination)
-    elif source is None and destination is not None:
-        if not _moved_identity(operation, destination):
-            raise StorageError('move_recovery_conflict', 409)
-    else:
-        raise StorageError('move_recovery_conflict', 409)
+        _verify_context(plan)
+        _rename_root(operation, operation.source, operation.destination)
+    elif source is not None or destination is None:
+        raise _conflict()
     _validate_recovery_inventory(operation)
     for item in plan['changes']:
         require_ready()
@@ -479,7 +546,7 @@ def _relocate(operation):
             continue  # Lost acknowledgment or process interruption: verify, skip.
         if current.raw_bytes != original:
             raise _conflict(item['destination'])
-        _publish_change(item['destination'], original, output, item['mode'])
+        _publish_change(item['destination'], operation, item, 'after')
     _validate_recovery_inventory(operation, finished=True)
     _sync_directories(operation)
     # History path updates and completion are one DB transaction. No duplication
@@ -515,20 +582,25 @@ def commit_move(actor, operation_id):
             raise StorageError('not_found', 404) from None
         if operation.state in {'completed', 'cancelled'}:
             return _result(operation)
-        if operation.state == 'preview':
+        preview = operation.state == 'preview'
+        if preview:
             assert_writes_available()
             if operation.created_at < timezone.now() - timedelta(minutes=30):
                 raise StorageError('move_preview_expired', 409)
         # Cleanup may alter directory witnesses even for excluded temp siblings.
         # Existing previews must fail stale rather than adopt those changes.
         from .staging import cleanup_staged_saves
-        cleanup_staged_saves()
-        if operation.state == 'preview':
+        if preview:
+            _verify_context(operation.plan)
+            cleanup_staged_saves()
             _start(operation)
         try:
             if operation.plan.get('recovery_direction') == 'rollback':
                 _rollback(operation)
             else:
+                if not preview:
+                    _verify_context(operation.plan)
+                    cleanup_staged_saves()
                 _relocate(operation)
         except Exception as error:
             # Persist the journal even for an unanticipated failure. Never
@@ -545,41 +617,17 @@ def commit_move(actor, operation_id):
         return _result(operation)
 
 
-def _moved_identity(operation, info, *, rollback=False):
-    identity = operation.plan['source_identity']
-    if [info.st_dev, info.st_ino, stat.S_IFMT(info.st_mode)] == [identity[0], identity[1], stat.S_IFMT(identity[2])]:
-        return True
-    # Replacing a relocated note during this operation changes its inode.
-    # Only exact journaled bytes can explain that change, never arbitrary text.
-    if stat.S_ISREG(info.st_mode):
-        item = next((item for item in operation.plan['changes'] if item['path'] == operation.source), None)
-        if item:
-            raw = read_note(operation.destination).raw_bytes
-            return raw == _raw(item['after']) or rollback and raw == _raw(item['before'])
-    return False
-
-
 def _rollback(operation):
     from .staging import cleanup_staged_saves
-    cleanup_staged_saves()
-    require_ready()
     plan = operation.plan
+    _verify_context(plan)
     if plan['policy'] != policy_version():
         raise StorageError('move_policy_changed', 409)
+    cleanup_staged_saves()
     source, destination = _stat(operation.source), _stat(operation.destination)
-    renamed = source is None and destination is not None
-    if renamed:
-        if not _moved_identity(operation, destination, rollback=True):
-            raise StorageError('move_recovery_conflict', 409)
-    elif source is not None and destination is None:
-        identity = plan['source_identity']
-        if [source.st_dev, source.st_ino] != identity[:2]:
-            # Rollback may itself have completed a source-note replacement.
-            item = next((row for row in plan['changes'] if row['path'] == operation.source), None)
-            if not item or read_note(operation.source).raw_bytes != _raw(item['before']):
-                raise StorageError('move_recovery_conflict', 409)
-    else:
-        raise StorageError('move_recovery_conflict', 409)
+    if (source is None) == (destination is None):
+        raise _conflict()
+    renamed = source is None
     _validate_recovery_inventory(operation, rollback=True, renamed=renamed)
     for item in reversed(plan['changes']):
         path = item['destination'] if renamed else item['path']
@@ -589,9 +637,10 @@ def _rollback(operation):
             continue
         if current != output:
             raise _conflict(path)
-        _publish_change(path, output, original, item['mode'])
+        _publish_change(path, operation, item, 'before')
     if renamed:
-        _rename_noreplace(operation.destination, operation.source)
+        _verify_context(plan)
+        _rename_root(operation, operation.destination, operation.source)
     _validate_recovery_inventory(operation, finished=True, rollback=True, renamed=False)
     _sync_directories(operation, rollback=True)
     operation.state = 'cancelled'
@@ -615,8 +664,9 @@ def rollback_move(actor, operation_id):
             operation.plan = _receipt(operation.plan)
             operation.save(update_fields=['state', 'plan'])
             return _result(operation)
-        operation.plan['recovery_direction'] = 'rollback'
-        operation.save(update_fields=['plan'])
+        if operation.plan.get('recovery_direction') != 'rollback':
+            operation.plan['recovery_direction'] = 'rollback'
+            operation.save(update_fields=['plan'])
         try:
             _rollback(operation)
         except Exception as error:
@@ -635,34 +685,47 @@ def _validate_recovery_inventory(operation, *, finished=False, rollback=False, r
     """Only the reviewed namespace plus our journaled byte states can resume."""
     plan = operation.plan
     root = operation.destination if renamed else operation.source
+    _verify_context(plan)
     witnesses, notes, _ = _scan(root)
     expected = {(plan['mapping'].get(path, path) if renamed else path): fingerprint for path, fingerprint in plan['witnesses'].items()}
+    changes = {(item['destination'] if renamed else item['path']): item for item in plan['changes']}
     if rollback:
         # Rollback leaves unrelated new inbound sources untouched, but must not
         # move unreviewed descendants or protected files with the original tree.
-        witnesses = {path: info for path, info in witnesses.items() if _inside(path, root)}
-        expected = {path: info for path, info in expected.items() if _inside(path, root)}
+        required = set(changes) | {operation.source.rpartition('/')[0], operation.destination.rpartition('/')[0]}
+        witnesses = {path: info for path, info in witnesses.items() if _inside(path, root) or path in required}
+        expected = {path: info for path, info in expected.items() if _inside(path, root) or path in required}
     if witnesses.keys() != expected.keys():
         raise _conflict(*(witnesses.keys() ^ expected.keys()))
-    changes = {(item['destination'] if renamed else item['path']): item for item in plan['changes']}
     for path, previous in expected.items():
         current = witnesses[path]
         if path in changes:
             item = changes[path]
-            allowed = {_raw(item['before'] if rollback else item['after'])}
-            if not finished:
-                allowed.add(_raw(item['after'] if rollback else item['before']))
-            if path not in notes or notes[path].raw_bytes not in allowed or stat.S_IMODE(current[2]) != item['mode']:
+            state = item.get('published', 'before')
+            # Rollback publishes restored descendants before renaming the folder
+            # back. Their fingerprints survive that rename unchanged, even if
+            # we crash before acknowledging it. Keep the publication keys intact.
+            if rollback and not renamed and path.startswith(operation.source + '/') and item.get('published') == 'before':
+                identity = plan.get('current_files', {}).get(item['destination'])
+            else:
+                identity = _entry_identity(plan, path, previous)
+            if current[:6] != identity or stat.S_IMODE(current[2]) != item['mode']:
+                raise _conflict()
+            if finished and state != ('before' if rollback else 'after'):
+                raise _conflict(path)
+            if path not in notes or notes[path].raw_bytes != _raw(item[state]):
                 raise _conflict(path)
         elif stat.S_ISDIR(previous[2]):
-            # Our renames and staged writes legitimately change directory times.
-            # Complete path-set equality above still detects added/removed files.
-            if current[:3] != previous[:3]:
+            if _inside(path, root):
+                # Restored descendant directories retain their publication
+                # fingerprints under the destination keys after rename back.
+                key = plan['mapping'][path] if not renamed and path != root else path
+                if current != _entry_identity(plan, key, previous):
+                    raise _conflict(path)
+            elif current[:3] != previous[:3]:
                 raise _conflict(path)
-        elif _inside(path, root):
-            # Top-level rename changes ctime, but never inode/mode/size/mtime or
-            # authoritative bytes of otherwise untouched descendants/assets.
-            if current[:5] != previous[:5] or current[6:] != previous[6:]:
+        elif path == root:
+            if current[:6] != _entry_identity(plan, path, previous) or current[6:] != previous[6:]:
                 raise _conflict(path)
         elif current != previous:
             raise _conflict(path)
@@ -682,4 +745,4 @@ def _sync_directories(operation, *, rollback=False):
     for parent in sorted({path.rpartition('/')[0] for path in paths}):
         with open_directory(parent) as directory:
             os.fsync(directory)
-    require_ready()
+    _verify_context(operation.plan)
