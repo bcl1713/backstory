@@ -56,6 +56,13 @@ def test_native_interrupted_move_rolls_back_real_rename_and_link_bytes(wiki, mon
     # Inspection did not roll anything forward or back.
     assert (wiki / 'to.md').exists() and (wiki / 'ref.md').read_bytes() == b'[[to]]\n'
     monkeypatch.setattr(relocations, '_sync_directories', original)
+    # Identical bytes on a different inode do not prove this was our rename.
+    (wiki / 'to.md').rename(wiki / 'retained.md')
+    (wiki / 'to.md').write_bytes(b'# From\n')
+    refused = invoke(access, 'rollback_move', {'operation_id': preview['operation_id']}, write=True)
+    assert refused['reason_code'] == 'move_recovery_conflict'
+    assert (wiki / 'ref.md').read_bytes() == b'[[to]]\n'
+    (wiki / 'retained.md').replace(wiki / 'to.md')
     restored = invoke(access, 'rollback_move', {'operation_id': preview['operation_id']}, write=True)
     assert restored['state'] == 'cancelled' and restored['authoritative']
     assert (wiki / 'from.md').read_bytes() == b'# From\n' and not (wiki / 'to.md').exists()
@@ -122,9 +129,27 @@ def test_operation_lookup_is_bounded_owner_scoped_and_policy_guarded(wiki, setti
     assert invoke(access, 'list_operations', {'kind': 'removal', 'limit': 0})['state'] == 'error'
 
 
+def test_local_access_survives_device_number_change(wiki):
+    from wiki.actors import local_access
+    from wiki.models import LocalActor
+    from wiki.native_service import invoke
+    (wiki / 'a.md').write_bytes(b'# A\n')
+    root = wiki.stat()
+    marker = (wiki / '.backstory-marker').stat()
+    actor = LocalActor.objects.create(storage_context={
+        'root': [root.st_dev + 1, root.st_ino],
+        'marker': [marker.st_dev + 1, marker.st_ino, marker.st_ctime_ns],
+    })
+    access = local_access()
+    assert access.actor == actor
+    assert invoke(access, 'read_note', {'path': 'a.md'})['source'] == '# A\n'
+    assert LocalActor.objects.get() == actor
+
+
 @pytest.mark.parametrize('replacement', ['root', 'marker'])
-def test_local_owner_refuses_journals_after_root_or_marker_replacement(wiki, replacement):
-    """Old native journal authority must not transfer to a new storage identity."""
+def test_local_owner_keeps_history_but_restore_checks_original_context(wiki, replacement):
+    from wiki.models import RemovalOperation, SavedRevision
+    from wiki.saves import save_note
     from wiki.actors import local_access
     from wiki import removals
     from wiki.contracts import StorageError
@@ -132,7 +157,12 @@ def test_local_owner_refuses_journals_after_root_or_marker_replacement(wiki, rep
     from wiki.storage import read_note
     access = local_access()
     (wiki / 'a.md').write_bytes(b'# Original storage\n')
+    assert save_note(access.actor, 'a.md', '# Updated\n', read_note('a.md').revision).state == 'saved'
+    revision = SavedRevision.objects.get()
     removal = removals.preview_removal(access.actor, 'a.md', 'note', read_note('a.md').revision)
+    assert removals.commit_removal(access.actor, removal['operation_id'])['state'] == 'removed'
+    journal = RemovalOperation.objects.get()
+    plan = journal.plan
     if replacement == 'root':
         wiki.rename(wiki.with_name('retained-original-root'))
         wiki.mkdir()
@@ -140,7 +170,15 @@ def test_local_owner_refuses_journals_after_root_or_marker_replacement(wiki, rep
     else:
         (wiki / '.backstory-marker').rename(wiki / '.retained-original-marker')
         (wiki / '.backstory-marker').touch()
-    assert invoke(access, 'list_operations', {'kind': 'removal'})['reason_code'] == 'local_storage_context_changed'
-    assert invoke(access, 'get_removal', {'operation_id': removal['operation_id']})['reason_code'] == 'local_storage_context_changed'
-    with pytest.raises(StorageError, match='local_storage_context_changed'):
-        local_access()  # a fresh process cannot silently adopt the changed root
+    (wiki / 'current.md').write_bytes(b'# Current\n')
+    assert invoke(access, 'read_note', {'path': 'current.md'})['source'] == '# Current\n'
+    fresh = local_access()
+    assert fresh.actor == access.actor
+    revision.refresh_from_db()
+    assert revision.local_actor_id == fresh.actor.pk
+    with pytest.raises(StorageError, match='removal_context_changed'):
+        removals.restore_removal(fresh.actor, removal['operation_id'])
+    journal.refresh_from_db()
+    assert journal.local_actor_id == fresh.actor.pk and journal.state == 'removed'
+    assert journal.plan == plan and journal.original == b'# Updated\n'
+    assert not (wiki / 'a.md').exists()

@@ -16,13 +16,26 @@ mutations. Launch only a trusted client.** Tool arguments cannot choose another
 wiki, database, actor, browser account, credentials, URL or transport. There is
 no browser cookie bridge or account lookup. This increment has no per-client
 permissions: local clients for one installation share one dedicated `LocalActor`,
-separate from browser users. Its persisted ownership is bound to that wiki root
-and marker identity. Replacing either identity while retaining the database
-refuses native access with `local_storage_context_changed`; a fresh launch cannot
-silently adopt old journals for new storage. Unknown/missing bindings also fail
-closed. Keep the original storage and recovery database together; no automatic
-rebind or alternate recovery backend is provided. The server-owned `Access`/actor seam is where future
-authentication and permissions must be applied, not a claim of authentication now.
+separate from browser users.
+The server-owned `Access` and actor checks provide a place for future authentication
+and permissions. They do not authenticate local clients.
+
+## Reusing a data directory
+
+The local actor belongs to the application database. Native access requires a
+ready wiki with the configured marker. A device-number change, replacement
+marker or different ready wiki does not change the actor or block access.
+
+**Reusing the same data directory with a different wiki shares history.**
+Existing revisions, format recovery records and move/removal journals keep their
+owners. Old paths may match unrelated notes in the new wiki. Journal entries
+can describe the previous wiki, and unresolved operations can still block writes.
+Use a separate data directory for independent history.
+
+Move and removal recovery still check each operation's recorded evidence.
+A restore or rollback can fail after a remount or wiki change. Keep the original
+wiki and data directory together for recovery. Do not rewrite journal evidence
+to make it match a new mount.
 
 ## Installation and explicit launch
 

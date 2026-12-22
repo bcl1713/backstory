@@ -87,7 +87,7 @@ NPM's `Forwarded`, `X-Forwarded-*`, `X-Real-IP` and any identity headers may be
 left at NPM defaults in this mode: Backstory **ignores** them. They neither select
 the actor nor replace the socket peer, scheme or configured Host. Uvicorn proxy
 header trust is disabled. Direct HTTPS mode continues to reject forwarding
-headers. The process owns the same storage-bound actor/Access; all edge-approved
+headers. The process owns the same database-owned actor/Access; all edge-approved
 clients receive that selected wiki access, including guarded mutations. There is
 no mapping of NPM usernames to browser users. Client credential headers must never
 appear in logs, images, URLs or argv.
