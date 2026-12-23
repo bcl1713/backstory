@@ -248,7 +248,7 @@ def _replacement(item, old_path, new_path, relocated, resolve):
     return quote(path, safe='/-._~') + fragment
 
 
-def _ordinary_links_preserved(before, after, ordered, edits):
+def _links_preserved(before, after, ordered, edits):
     if len(before) != len(after):
         return False
     # Parser order can differ from source order for reference definitions.
@@ -269,7 +269,8 @@ def _ordinary_links_preserved(before, after, ordered, edits):
                 offsets = list(range(start, start + len(raw)))
             else:
                 offsets = [i + shifts[bisect_right(ends, i)] for i in offsets]
-        if (original.kind, raw, offsets) != (candidate.kind, candidate.raw, candidate.offsets):
+        if (original.kind, original.wrapped, raw, offsets) != (
+                candidate.kind, candidate.wrapped, candidate.raw, candidate.offsets):
             return False
     return True
 
@@ -331,8 +332,10 @@ def rewrite_links(source: str, old_path: str, new_path: str,
         if len(wrapped_edits) != len(edits):
             _, ordinary_tokens = _destinations(ordinary_source)
         candidate, candidate_tokens = _destinations(source)
+        wrapped_candidate, _ = _destinations(source, wrapped_wiki_aliases=True)
         if (candidate_tokens != ordinary_tokens
-                or not _ordinary_links_preserved(ordinary, candidate, ordered, edits)):
+                or not _links_preserved(ordinary, candidate, ordered, edits)
+                or not _links_preserved(destinations, wrapped_candidate, ordered, edits)):
             raise StorageError('unsupported_link_rewrite', 409)
     changes.sort(key=lambda change: change['position'])
     return source, changes

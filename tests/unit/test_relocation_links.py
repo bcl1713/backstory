@@ -196,6 +196,11 @@ def test_wrapped_alias_and_independent_reference_destination_can_both_move():
     assert rewrite(source)[0] == source.replace('old', 'new')
 
 
+def test_wrapped_target_cannot_hide_its_own_wikilink_in_code():
+    with pytest.raises(StorageError, match='unsupported_link_rewrite'):
+        rewrite('` [[old|a\ntext]]', moved={'old.md': 'new`name.md'})
+
+
 def test_wrapped_target_cannot_turn_an_ordinary_link_into_code():
     source = '[[old|a\ntext]] [shown](keep.md) `'
     with pytest.raises(StorageError, match='unsupported_link_rewrite'):
