@@ -118,18 +118,65 @@ export function mountGraph(root, { currentPath = '', onClose = () => {} } = {}) 
     if (event.key === 'Escape') { event.preventDefault(); event.stopImmediatePropagation(); void presentationMode.exit(); }
     else if (event.key.toLowerCase() === 'c') { showPresentationTools(); find('[data-graph-presentation-exit]').focus({ preventScroll: true }); }
   }, { capture: true });
-  activityChannel?.addEventListener('message', event => {
-    const message = activity.parse(event.data);
-    if (!message || closed || !page?.nodes.some(node => node.path === message.path)) return;
-    activityTimes.set(message.path, performance.now());
-    view?.setActivity(activityTimes);
-  });
-  listen(window, 'backstory:note-activity', event => {
-    const message = activity.parse(event.detail);
-    if (!message || closed || !page?.nodes.some(node => node.path === message.path)) return;
-    activityTimes.set(message.path, performance.now());
-    view?.setActivity(activityTimes);
-  });
+  function cue(paths) {
+    if (closed || document.hidden || !page || !view || view.paused || view.reduced.matches || view.forced.matches) return;
+    const now = performance.now();
+    let changed = false;
+    for (const path of paths) {
+      if (!view.nodeIndex.has(path)) continue;
+      activityTimes.set(path, now);
+      changed = true;
+    }
+    if (changed) view.setActivity(activityTimes);
+  }
+  function receive(value) {
+    const message = activity.parse(value);
+    if (message) cue([message.path]);
+  }
+  activityChannel?.addEventListener('message', event => receive(event.data));
+  listen(window, 'backstory:note-activity', event => receive(event.detail));
+
+  let activityRequest, activityTimer;
+  function stopActivity() {
+    clearTimeout(activityTimer);
+    activityRequest?.abort();
+    activityRequest = null;
+    activityTimes.clear();
+  }
+  function startActivity() {
+    if (view && page && !activityRequest && !closed && !document.hidden) {
+      void pollActivity(snapshot.data.activity_cursor || '');
+    }
+  }
+  async function pollActivity(cursor = '', delay = 800) {
+    const controller = new AbortController();
+    activityRequest = controller;
+    const started = performance.now();
+    const timeout = setTimeout(() => controller.abort(), 4000);
+    let next = cursor, success = false;
+    try {
+      const data = await readJSON('/tools/graph/activity/' + (cursor ? '?after=' + encodeURIComponent(cursor) : ''), controller.signal);
+      if (controller.signal.aborted || performance.now() - started > 4000 ||
+          typeof data.cursor !== 'string' || !data.cursor || data.cursor.length > 512 ||
+          !Array.isArray(data.paths) || data.paths.length > 64) return;
+      next = data.cursor;
+      success = true;
+      if (cursor && data.paths.length) cue(data.paths);
+    } catch (error) {
+      // A rejected cursor or expired session needs a new authorized snapshot.
+      if (['authentication_required', 'invalid_arguments', 'permission_denied'].includes(error.message)) next = null;
+    }
+    finally {
+      clearTimeout(timeout);
+      if (activityRequest === controller) {
+        if (next !== null && !closed && !document.hidden && page) {
+          const wait = success ? 800 : Math.min(delay * 2, 8000);
+          activityTimer = setTimeout(() => pollActivity(next, wait), wait);
+        }
+        else activityRequest = null;
+      }
+    }
+  }
   let storage; try { storage = window.localStorage; } catch { /* Preferences remain page-local. */ }
   let forces = loadForces(storage);
   const cancelAutomatic = () => { clearTimeout(refreshTimer); refreshTimer = null; };
@@ -294,6 +341,7 @@ export function mountGraph(root, { currentPath = '', onClose = () => {} } = {}) 
     for (const edge of (page?.edges || []).slice(edgeOffset, edgeOffset + listWindow)) edges.append(element('li', `${edge.source} → ${edge.destination} · ${edge.occurrence_count} occurrence${edge.occurrence_count === 1 ? '' : 's'}`));
   }
   function clearEvidence({ suspend = false } = {}) {
+    stopActivity();
     if (suspend) snapshot.suspend(); else { snapshot.clear(); pendingPositions = suspendedSelection = null; }
     page = null; selected = focused = null; nodeOffset = edgeOffset = 0;
     // Hidden-tab draw is intentionally skipped by the renderer. Keep its old
@@ -397,6 +445,7 @@ export function mountGraph(root, { currentPath = '', onClose = () => {} } = {}) 
       const restorePresentation = sameScope && !!pendingPositions;
       const restoreNavigationFocus = sameScope && suspendedSelection?.navigationFocus;
       if (!sameScope && hadScope) {
+        stopActivity();
         pendingPositions = suspendedSelection = null; selected = focused = null;
         view?.setGraph({nodes:[],edges:[]},currentPath,activeParams.path || null);
       }
@@ -407,6 +456,7 @@ export function mountGraph(root, { currentPath = '', onClose = () => {} } = {}) 
       pendingPositions = suspendedSelection = null;
       // Depth/root may have changed locally while the transport was in flight.
       activeParams = parameters(); renderExploration({fit,restorePresentation});
+      startActivity();
       if (restoreNavigationFocus && !listMode) map.focus({preventScroll:true});
     } catch (error) {
       if (!closed && ticket === sequence && !controller.signal.aborted) {
@@ -487,6 +537,7 @@ export function mountGraph(root, { currentPath = '', onClose = () => {} } = {}) 
     if (!graphicsAvailable) return;
     find('[data-graph-graphics-retry]').hidden = true; listMode = false;
     if (page) { view.setGraph(page, currentPath, activeParams?.path || null); view.setSelection(selected, focused); view.fit(); }
+    startActivity();
     presentation();
   });
   const displayForces = () => {
@@ -521,7 +572,7 @@ export function mountGraph(root, { currentPath = '', onClose = () => {} } = {}) 
     focusSearch,
     dismissLayer: () => layers.close(),
     focusNavigation() { if (listMode) find('[data-graph-list-toggle]').focus({ preventScroll: true }); else map.focus({ preventScroll: true }); },
-    destroy() { closed = true; clearTimeout(presentationToolsTimer); void presentationMode.exit(); activityChannel?.close(); activityTimes.clear(); stopIndexProgress(); sequence++; cancelAutomatic(); request?.abort(); layers.destroy(); life.abort(); view?.destroy(); pendingPositions = suspendedSelection = null; snapshot.clear(); page = null; selected = focused = null;
+    destroy() { closed = true; clearTimeout(presentationToolsTimer); void presentationMode.exit(); activityChannel?.close(); stopActivity(); stopIndexProgress(); sequence++; cancelAutomatic(); request?.abort(); layers.destroy(); life.abort(); view?.destroy(); pendingPositions = suspendedSelection = null; snapshot.clear(); page = null; selected = focused = null;
       find('[data-graph-nodes]').replaceChildren(); find('[data-graph-edges]').replaceChildren();
       for (const kind of ['notes', 'links']) {
         const navigation = find(`[data-graph-${kind}-navigation]`); navigation.replaceChildren(); navigation.hidden = true;

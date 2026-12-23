@@ -132,3 +132,11 @@ class IndexedName(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=['note', 'name'], name='unique_note_name')]
+
+
+class GraphActivity(models.Model):
+    scope = models.CharField(max_length=64)
+    path = models.TextField()
+    revision = models.CharField(max_length=66)
+    live = models.BooleanField()
+    created_at = models.DateTimeField(auto_now_add=True)

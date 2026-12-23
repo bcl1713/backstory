@@ -10,7 +10,7 @@ const node = path => ({ path, title: path, revision: 'r', href: '/notes/' + path
 
 async function openGraph(page, reason) {
   const requests = [];
-  await page.route(/\/tools\/graph\//, route => {
+  await page.route(url => url.pathname === '/tools/graph/snapshot/', route => {
     const query = new URL(route.request().url()).searchParams;
     requests.push(Object.fromEntries(query));
     if (query.get('query') !== 'saved') {

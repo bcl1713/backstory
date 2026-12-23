@@ -96,7 +96,9 @@ SHA/tree, complete gate contract/schema, Python/Node/npm/uv/Docker versions,
 installed Python package and npm dependency-tree hashes, Firefox executable
 hash, OS package hashes, selected font/config
 hashes, and hashed relevant environment selectors. No token values are recorded.
-Changing the toolchain, packages, font configuration or browser requires a new
+Keep the selected font files, fontconfig configuration and environment selectors
+unchanged through testing, landing and publication. Changing any of these
+provenance inputs, the toolchain, packages or browser requires a new
 candidate gate, even with the same source. Use the same executor and interpreter
 for testing, landing and publication; this conservative restriction can reject
 otherwise equivalent machines.
@@ -169,14 +171,20 @@ The controller is a dedicated checkout at
 live at `~/.local/state/backstory-publisher`. Keep these separate from personal
 development checkouts. Install the pinned Node under
 `~/.local/share/backstory-publisher/tools` and make uv/Python available in
-`~/.local/bin`. Install Playwright OS dependencies, including `fonts-liberation`
-for Graphviz's Arial-compatible metrics. The included fontconfig template also
-supports private fonts under `~/.local/share/backstory-publisher/fonts`.
+`~/.local/bin`. Install the Playwright OS dependencies. For Graphviz's
+Arial-compatible metrics, either install the OS package `fonts-liberation`
+or use verified private Liberation fonts under
+`~/.local/share/backstory-publisher/fonts`.
 
 The service template is `scripts/systemd/backstory-publisher.service`. Copy it
 to `~/.config/systemd/user/`, and copy `scripts/systemd/fonts.conf` to the fonts
 directory above. Optional machine-specific non-secret selectors can override
 defaults through `~/.config/backstory-publisher/environment`.
+
+Before testing either setup, run `fc-match -f '%{family}\n%{file}\n' Arial`
+with the publisher's chosen fontconfig settings, including `FONTCONFIG_FILE`
+and any `FONTCONFIG_PATH` override. Verify that Arial resolves to
+`Liberation Sans` and that the reported file comes from the chosen installation.
 
 The publication builder selector applies only to release uploads. Correctness
 uses Docker's local default builder so its disposable test images are loaded

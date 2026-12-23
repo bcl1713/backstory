@@ -152,6 +152,10 @@ def _commit_projection(snapshot, info, generations, token):
                 cursor.execute('DELETE FROM indexed_fts WHERE rowid = %s', [note.pk])
                 cursor.execute('INSERT INTO indexed_fts(rowid,path,title,body,generation) VALUES (%s,%s,%s,%s,%s)',
                                [note.pk, note.path, note.title, note.body, generation.pk])
+        if any(g.state == 'active' and g.pk in expected and expected[g.pk] != snapshot.revision
+               for g in generations):
+            from .activity import record_write
+            record_write(snapshot.path, snapshot.revision, observed=True)
     return needs_projection
 
 
@@ -483,7 +487,9 @@ def run_batch(now=None):
             return BatchResult(pending=True, state='leased')
         progress = [0]
         try:
+            from .activity import retry_observations
             from .graph_projection import run_relation_batch
+            retry_observations()
             relation_pending = run_relation_batch()
             if relation_pending is not None:
                 return BatchResult(pending=relation_pending, state='relations' if relation_pending else 'ready')

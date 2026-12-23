@@ -19,6 +19,7 @@ urlpatterns = [
     path('index-diagnostics/', graph_views.diagnostics, name='tool-index-diagnostics'),
     path('links/', graph_views.links, name='tool-links'),
     path('graph/', graph_views.graph, name='tool-graph'),
+    path('graph/activity/', graph_views.activity, name='tool-graph-activity'),
     path('graph/snapshot/', graph_views.snapshot, name='tool-graph-snapshot'),
     path('link-issues/', graph_views.issues, name='tool-link-issues'),
     path('images/', image_uploads.upload_image, name='tool-images'),
