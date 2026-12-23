@@ -12,7 +12,7 @@
     "test:browser": "playwright test"
   },
   "devDependencies": {
-    "@bcl/design-system": "github:bcl1713/design-system#14db748aa42277ab79a08661366258474fb042a1",
+    "@bcl/design-system": "github:bcl1713/design-system#305c5be9b79025d8ef7a7bebdf2cf0a3b251c539",
     "@playwright/test": "1.64.1",
     "esbuild": "0.28.2",
     "tailwindcss": "4.3.5"

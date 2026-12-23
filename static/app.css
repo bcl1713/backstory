@@ -21,11 +21,14 @@
   --border-subtle: #ccd0da; /* lint-tokens:allow generated from @bcl/design-system */
   --text-primary: #2c2e3e; /* lint-tokens:allow generated from @bcl/design-system */
   --text-muted: #5c5f77; /* lint-tokens:allow generated from @bcl/design-system */
-  --accent-primary: #2e7de9; /* lint-tokens:allow generated from @bcl/design-system */
+  --accent-primary: #145abb; /* lint-tokens:allow generated from @bcl/design-system */
   --accent-secondary: #7847bd; /* lint-tokens:allow generated from @bcl/design-system */
-  --status-ok: #40a02b; /* lint-tokens:allow generated from @bcl/design-system */
-  --status-warn: #df8e1d; /* lint-tokens:allow generated from @bcl/design-system */
-  --status-err: #d20f39; /* lint-tokens:allow generated from @bcl/design-system */
+  --status-ok: #2f741f; /* lint-tokens:allow generated from @bcl/design-system */
+  --status-warn: #8e5b13; /* lint-tokens:allow generated from @bcl/design-system */
+  --status-err: #c80e36; /* lint-tokens:allow generated from @bcl/design-system */
+}
+:root, [data-theme="light"] {
+  --graph-background: radial-gradient(var(--bg-surface) 0%, var(--bg-canvas) 70%);
 }
 :root, :host {
 

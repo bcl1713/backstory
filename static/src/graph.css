@@ -1,3 +1,5 @@
+/* From the design-system checkout pinned in package.json, run
+ * python3 scripts/vendor-nocturne.py backstory /path/to/backstory */
 @import "./nocturne-graph.css";
 
 /* The canvas owns the viewport. Layers never participate in its layout. */
