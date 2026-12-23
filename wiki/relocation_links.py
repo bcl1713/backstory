@@ -23,6 +23,7 @@ class _Destination:
     target: str
     kind: str
     offsets: list[int] | None
+    wrapped: bool = False
 
 
 def _body_source(source):
@@ -38,8 +39,25 @@ def _body_source(source):
     return re.sub(r'[^\r\n]', ' ', source)
 
 
-def _destinations(source):
-    parser = _parser()
+def _rendered_link_tokens(tokens):
+    # Autolinks have no explicit destination span to check.
+    # A full reference can become a shortcut without changing its destination.
+    # Include the visible label and look inside nested image descriptions.
+    tracked_link = False
+    for token in tokens:
+        if token.type == 'link_open':
+            tracked_link = 'label' in token.meta or token.info == 'auto'
+        if tracked_link or (token.type == 'image' and 'label' in token.meta):
+            yield token
+        elif token.children:
+            yield from _rendered_link_tokens(token.children)
+        if token.type == 'link_close':
+            tracked_link = False
+
+
+def _destinations(source, *, wrapped_wiki_aliases=False):
+    parser = _parser(wrapped_wiki_aliases=wrapped_wiki_aliases)
+    parser.options['store_labels'] = True
     parser.validateLink = lambda value: True
     # Helpers are normally a shared module. Give this parser its own namespace.
     parser.helpers = SimpleNamespace(**vars(parser.helpers))
@@ -135,7 +153,15 @@ def _destinations(source):
                 if wiki:
                     first, last = start + 2, state.pos - 2
                     raw = state.src[first:last]
-                    destinations.append(_Destination(raw, raw, 'wiki', offsets[first:last] if offsets is not None else None))
+                    wrapped_alias = '\n' in raw
+                    if wrapped_alias:
+                        # Wrapped labels may have normalized newlines or stripped block prefixes.
+                        raw = raw.partition('|')[0]
+                        last = first + len(raw)
+                    destinations.append(_Destination(
+                        raw, raw, 'wiki', offsets[first:last] if offsets is not None else None,
+                        wrapped=wrapped_alias,
+                    ))
                 else:
                     destinations.extend(context['events'])
             return success
@@ -171,11 +197,11 @@ def _destinations(source):
             state.md.inline.parse(token.content, state.md, state.env, token.children)
 
     parser.core.ruler.at('inline', inline)
-    parser.parse(_body_source(source), {})
+    tokens = parser.parse(_body_source(source), {})
     for item in destinations:
         if item.offsets is not None:
             item.offsets = [original_offsets[offset] for offset in item.offsets]
-    return destinations
+    return destinations, list(_rendered_link_tokens(tokens))
 
 
 def _raw_fragment(raw):
@@ -222,6 +248,33 @@ def _replacement(item, old_path, new_path, relocated, resolve):
     return quote(path, safe='/-._~') + fragment
 
 
+def _links_preserved(before, after, ordered, edits):
+    if len(before) != len(after):
+        return False
+    # Parser order can differ from source order for reference definitions.
+    ends = []
+    shifts = [0]
+    for start, end in ordered:
+        ends.append(end)
+        shifts.append(shifts[-1] + len(edits[start, end]) - (end - start))
+
+    for original, candidate in zip(before, after):
+        offsets = original.offsets
+        raw = original.raw
+        if offsets:
+            span = offsets[0], offsets[-1] + 1
+            if span in edits:
+                raw = edits[span]
+                start = offsets[0] + shifts[bisect_right(ends, offsets[0])]
+                offsets = list(range(start, start + len(raw)))
+            else:
+                offsets = [i + shifts[bisect_right(ends, i)] for i in offsets]
+        if (original.kind, original.wrapped, raw, offsets) != (
+                candidate.kind, candidate.wrapped, candidate.raw, candidate.offsets):
+            return False
+    return True
+
+
 def rewrite_links(source: str, old_path: str, new_path: str,
                   relocated: dict[str, str], resolve) -> tuple[str, list[dict]]:
     """Repair links using a resolver over the pre-move namespace.
@@ -232,8 +285,22 @@ def rewrite_links(source: str, old_path: str, new_path: str,
     """
     changes = []
     edits = {}
+    wrapped_edits = set()
     line_offsets = [0] + [match.end() for match in re.finditer(r'\r\n|\r|\n', source)]
-    for item in _destinations(source):
+    destinations, rendered_tokens = _destinations(source, wrapped_wiki_aliases=True)
+    if any(item.wrapped for item in destinations):
+        # Wrapped targets may add links, but must preserve every ordinary
+        # destination, including the source offsets of repeated links.
+        ordinary, ordinary_tokens = _destinations(source)
+        if (ordinary_tokens != rendered_tokens
+                or ordinary != [item for item in destinations if not item.wrapped]):
+            # Either interpretation may hide the only required repair.
+            for item in ordinary + destinations:
+                after = _replacement(item, old_path, new_path, relocated, resolve)
+                if after is not None and after != item.raw:
+                    raise StorageError('unsupported_link_rewrite', 409)
+            return source, []
+    for item in destinations:
         after = _replacement(item, old_path, new_path, relocated, resolve)
         if after is None or after == item.raw:
             continue
@@ -246,6 +313,8 @@ def rewrite_links(source: str, old_path: str, new_path: str,
         if (start, end) in edits:
             continue
         edits[start, end] = after
+        if item.wrapped:
+            wrapped_edits.add((start, end))
         line = bisect_right(line_offsets, start)
         changes.append({'before': item.raw, 'after': after,
                         'kind': item.kind,
@@ -253,7 +322,20 @@ def rewrite_links(source: str, old_path: str, new_path: str,
     ordered = sorted(edits)
     if any(left[1] > right[0] for left, right in zip(ordered, ordered[1:])):
         raise StorageError('unsupported_link_rewrite', 409)
+    ordinary_source = source
     for start, end in reversed(ordered):
+        if wrapped_edits and (start, end) not in wrapped_edits:
+            ordinary_source = ordinary_source[:start] + edits[start, end] + ordinary_source[end:]
         source = source[:start] + edits[start, end] + source[end:]
+    if wrapped_edits:
+        # Compare references and autolinks against the ordinary repairs alone.
+        if len(wrapped_edits) != len(edits):
+            _, ordinary_tokens = _destinations(ordinary_source)
+        candidate, candidate_tokens = _destinations(source)
+        wrapped_candidate, _ = _destinations(source, wrapped_wiki_aliases=True)
+        if (candidate_tokens != ordinary_tokens
+                or not _links_preserved(ordinary, candidate, ordered, edits)
+                or not _links_preserved(destinations, wrapped_candidate, ordered, edits)):
+            raise StorageError('unsupported_link_rewrite', 409)
     changes.sort(key=lambda change: change['position'])
     return source, changes

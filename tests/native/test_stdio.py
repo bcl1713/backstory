@@ -147,6 +147,32 @@ def test_initialize_and_discover(tmp_path):
     asyncio.run(check())
 
 
+@pytest.mark.parametrize('label', ['Synthetic label', 'Synthetic\n  label'])
+def test_move_wikilink_label_over_stdio(tmp_path, label):
+    import json
+    wiki, data, env = environment(tmp_path)
+    (wiki / 'projects/item').mkdir(parents=True)
+    (wiki / 'projects/item/index.md').write_bytes(b'# Synthetic\n')
+    (wiki / 'archive').mkdir()
+    observer = wiki / 'observer.md'
+    observer.write_bytes(f'[[projects/item/index|{label}]]\n'.encode())
+
+    async def check():
+        async with stdio_client(parameters(wiki, data, env)) as (read, write):
+            async with ClientSession(read, write) as session:
+                await session.initialize()
+                result = await session.call_tool('preview_move', {
+                    'source': 'projects/item', 'destination': 'archive/item'})
+                preview = json.loads(result.content[0].text)
+                assert preview['state'] == 'preview', preview
+                result = await session.call_tool('commit_move', {
+                    'operation_id': preview['operation_id'], 'review_token': preview['review_token']})
+                assert json.loads(result.content[0].text)['state'] == 'completed'
+
+    asyncio.run(check())
+    assert observer.read_bytes() == f'[[archive/item/index|{label}]]\n'.encode()
+
+
 def test_guarded_lifecycle_over_stdio(tmp_path):
     """Catches missing dispatch/guards, silent replay and non-durable recovery."""
     import base64

@@ -139,3 +139,75 @@ def test_source_move_that_preserves_relative_meaning_keeps_destination_bytes():
 def test_uppercase_markdown_extension_cannot_use_lowercase_optional_lookup():
     updated, _ = rewrite('[[old]]', moved={'old.md': 'new.MD'})
     assert updated == '[[new.MD]]'
+
+
+@pytest.mark.parametrize('source', [
+    '[[keep|see\n[x](./old.md)]] [x](./old.md)',
+    '[outer [[old|see\ntext]]](./old.md)',
+])
+def test_wrapped_alias_cannot_displace_an_ordinary_destination(source):
+    with pytest.raises(StorageError, match='unsupported_link_rewrite'):
+        rewrite(source)
+
+
+def test_unrelated_move_leaves_conflicting_wrapped_alias_alone():
+    source = '[outer [[old|see\ntext]]](./old.md)'
+    assert rewrite(source, moved={'other.md': 'new.md'}) == (source, [])
+
+
+def test_wrapped_alias_and_independent_markdown_link_keep_distinct_spans():
+    source = '> [[old#Part|see\r\n> text]] [x](./old.md)'
+    updated, changes = rewrite(source)
+    assert updated == '> [[new#Part|see\r\n> text]] [x](new.md)'
+    assert len(changes) == 2
+
+
+@pytest.mark.parametrize('label', ['[[old|a\ntext]]', '[outer [[old|a\ntext]]]'])
+def test_wrapped_alias_cannot_rewrite_a_reference_link_label(label):
+    source = f'{label}[ref]\n\n[ref]: keep.md'
+    assert rewrite(source, moved={'other.md': 'new.md'}) == (source, [])
+    with pytest.raises(StorageError, match='unsupported_link_rewrite'):
+        rewrite(source)
+
+
+def test_wrapped_alias_cannot_rewrite_reference_label_in_image_description():
+    with pytest.raises(StorageError, match='unsupported_link_rewrite'):
+        rewrite('![[[old|a\ntext]][ref]](keep.md)\n\n[ref]: keep.md')
+
+
+def test_wrapped_alias_beside_independent_reference_can_move():
+    source = '[[old|a\ntext]] [shown][ref]\n\n[ref]: keep.md'
+    assert rewrite(source)[0] == source.replace('[[old|', '[[new|')
+
+
+def test_wrapped_alias_cannot_activate_a_shortcut_reference_after_move():
+    source = '[[old|a\ntext]]\n\n[new|a text]: keep.md'
+    with pytest.raises(StorageError, match='unsupported_link_rewrite'):
+        rewrite(source)
+
+
+def test_wrapped_alias_cannot_introduce_an_autolink_after_move():
+    with pytest.raises(StorageError, match='unsupported_link_rewrite'):
+        rewrite('[[old|a\ntext]]', moved={'old.md': 'see www.example.com here.md'})
+
+
+def test_wrapped_alias_and_independent_reference_destination_can_both_move():
+    source = '[[old|a\ntext]] [shown][ref]\n\n[ref]: old.md'
+    assert rewrite(source)[0] == source.replace('old', 'new')
+
+
+def test_wrapped_target_cannot_hide_its_own_wikilink_in_code():
+    with pytest.raises(StorageError, match='unsupported_link_rewrite'):
+        rewrite('` [[old|a\ntext]]', moved={'old.md': 'new`name.md'})
+
+
+def test_wrapped_target_cannot_turn_an_ordinary_link_into_code():
+    source = '[[old|a\ntext]] [shown](keep.md) `'
+    with pytest.raises(StorageError, match='unsupported_link_rewrite'):
+        rewrite(source, moved={'old.md': 'new`name.md'})
+
+
+def test_wrapped_target_preserves_shifted_and_rewritten_ordinary_links():
+    source = '[x](old.md) [[old|a\ntext]] [shown](keep.md) [y](old.md)'
+    updated, _ = rewrite(source, moved={'old.md': 'longer.md'})
+    assert updated == source.replace('old', 'longer')
