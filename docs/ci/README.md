@@ -6,6 +6,71 @@ or a substitute for current local evidence. No `.github/workflows/*.yml` files
 remain in this branch. Do not re-enable Actions or add a hosted runner to unblock
 a local test failure.
 
+## Operator quick path
+
+This is the ordinary manual route as well as a recovery route; a running publisher
+service is not a prerequisite. Before starting, establish one release operator,
+executor, interpreter and set of runtime selectors. Coordinate any other publisher
+so there is only one publication attempt.
+
+1. Check current PR head and base, repository policy, clean controller and private,
+   writable candidate store. Use a capable executor; identify a rootless Docker
+   socket if appropriate rather than changing socket permissions. Confirm the
+   pinned tools, browser and chosen font. The service template's existence does
+   not establish that a service is installed or running.
+2. Prepare and test the exact merge candidate with the queue below. Keep its
+   receipt, logs, UI evidence and runtime selectors together. Diagnose failures;
+   if a fix changes the PR head, prepare and test a fresh candidate. The receipt
+   belongs to that exact candidate, not an earlier or later commit.
+3. Obtain independent review of that candidate and the changed behavior. Land
+   the tested SHA with the queue, then verify the remote branch and PR. Do not
+   use a merge action that creates a different commit.
+4. For manual publication, run `scripts/local_release.py` from the retained clean
+   candidate checkout with its same-commit receipt and a new assets directory.
+   Verify the release channel, source SHA and immutable registry digest. If an
+   upload fails, investigate and reuse the unchanged valid receipt rather than
+   retesting solely for the retry. Partial registry/GitHub writes require
+   inspection before retry; never overwrite an immutable tag.
+5. Publication is not deployment. Follow the target's actual deployment process,
+   preserve its data and configuration, verify the running image(s), migration,
+   health and affected functionality, and report any skipped acceptance checks.
+   Agree the recovery/backup approach with the owner; a snapshot is not by itself
+   a tested restore. The optional native MCP image is a distinct artifact and may
+   need a separate build/publication and deployment decision; check the live
+   stack rather than assuming the web image also updates the native listener.
+
+For the manual path, Docker's selected configuration supplies registry credentials
+and `gh` supplies GitHub release credentials; they may be different. A successful
+login or token response alone does not prove push access. Preserve the working
+credential; do not replace it with a less-capable one just to test it. A publisher
+service, if actually running, has its own configuration and must be coordinated
+before manual publication. See [manual publication](#manual-publication).
+
+## Executor setup example
+
+The following worked for a manual rootless release on a Linux executor with the
+pinned tools installed under the publisher tools directory. It is an example, not
+proof that another machine, account, browser cache or registry credential is
+ready. Verify each value for the current run; do not change it between testing,
+landing and publication. Keep tokens out of the environment file and evidence.
+
+```sh
+export PATH="$HOME/.local/share/backstory-publisher/tools/uv-0.12.19:$HOME/.local/share/backstory-publisher/tools/node_modules/.bin:$PATH"
+export DOCKER_HOST="unix://$XDG_RUNTIME_DIR/docker.sock"
+export DOCKER_DEFAULT_PLATFORM=linux/amd64
+export FONTCONFIG_FILE="$HOME/.config/backstory-publisher/fonts.conf"
+export PLAYWRIGHT_BROWSERS_PATH="$HOME/.cache/ms-playwright"
+node --version; uv --version; docker version; docker compose version
+fc-match -f '%{family}: %{file}\n' Arial
+```
+
+Use the same explicit Python interpreter for all queue and manual publication
+commands. Select the controller and state store on that executor, not an old
+receipt or an inaccessible account. With private fonts, the checked fontconfig
+file must actually include the private directory; merely setting the variable is
+not enough. A Docker server response does not establish build or Compose
+readiness, and a browser version does not establish sandbox readiness.
+
 ## Run the complete gate
 
 The local candidate queue owns the full release gate **before** a release branch
@@ -149,10 +214,11 @@ exact candidate and finalizes state without testing or pushing again. If either
 ref changed since then, inspect retained evidence and remote history; the tool
 fails closed rather than guessing whether a partial operation succeeded.
 
-## Automatic publication after landing
+## Optional automatic publication after landing
 
-The persistent `backstory-publisher` user service on **forge** watches `dev` and
-`main` every 30 seconds. It requires the release SHA's retained candidate store
+If installed and running, the `backstory-publisher` user service watches `dev` and
+`main` every 30 seconds. Verify its actual host, account and status; do not assume
+the template is installed. It requires the release SHA's retained candidate store
 under the same state directory, validates its reviewed source and receipt, and
 runs only publication. Missing, failed, stale or changed evidence fails closed;
 ordinary direct pushes no longer trigger a compensating post-merge gate.
@@ -242,10 +308,10 @@ automatically into attempt checkouts; they do not require controller updates.
 One service lock serializes both channels. Logs and synthetic attempt directories
 are retained for review; remove old completed attempts only when no job uses them.
 
-### Manual recovery
+### Manual publication
 
-Manual publication remains available for operator recovery. Stop the automatic
-publisher first and use the retained clean candidate checkout and valid receipt.
+Manual publication is also a supported ordinary route. If the automatic publisher
+is running, stop it first. Use the retained clean candidate checkout and valid receipt.
 Run the full gate only when evidence is absent or source/relevant inputs changed.
 Never rerun it solely because a publication or upload failed:
 
