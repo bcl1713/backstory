@@ -99,6 +99,8 @@ def enqueue_note(path, revision):
 
 
 def _saved(source, revision, diagnostics, diff, mode, *, uncertain=False, path):
+    from indexing.activity import record_write
+    record_write(path, revision, live=False)
     try:
         queued = enqueue_note(path, revision)
     except Exception as error:

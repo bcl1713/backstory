@@ -444,10 +444,11 @@ export class GraphView {
       const destination = this.destinations?.has(path), focused = path === this.focused;
       const accent = this.theme.destination || this.theme.focus;
       this.color.set(highlighted ? this.theme.highlight : destination ? accent : focused ? this.theme.focus : this.theme.node);
-      if (!highlighted && !destination) this.color.lerp(this.activityColor.set(this.theme.highlight), pulse * .4);
+      this.color.lerp(this.activityColor.set(0xfff7ce), pulse);
       this.batch.nodes.setColorAt(index, this.color);
-      const amount = Math.min(BLOOM_HIGH, emission(this.tiers.nodes.get(path), bloom) + pulse * .55);
-      this.color.set(highlighted ? this.theme.highlight : destination ? accent : this.theme.bloom).multiplyScalar(amount);
+      const amount = Math.min(BLOOM_HIGH, emission(this.tiers.nodes.get(path), bloom) + pulse * 3.6);
+      this.color.set(highlighted ? this.theme.highlight : destination ? accent : this.theme.bloom)
+        .lerp(this.activityColor.set(0xffbf47), pulse).multiplyScalar(amount);
       this.color.toArray(this.batch.halos.geometry.attributes.color.array, index * 3);
     }
     if (this.batch.nodes.instanceColor) this.batch.nodes.instanceColor.needsUpdate = true;

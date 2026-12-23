@@ -52,8 +52,30 @@ def graph(request):
 
 
 @_tool
+def activity(request):
+    from indexing.activity import activity_since
+    authorize_content(request, '', 'folder')
+    after = request.GET.get('after')
+    if set(request.GET) - {'after'} or len(request.GET.getlist('after')) > 1 or len(after or '') > 512:
+        raise StorageError('invalid_arguments')
+    response = _json(activity_since(after, authorization_scope(request)))
+    response['Cache-Control'] = 'private, no-store'
+    return response
+
+
+@_tool
 def snapshot(request):
-    data = query_snapshot(scope=authorization_scope(request), **arguments(request, 'snapshot'))
+    from django.db import DatabaseError
+    from indexing.activity import activity_since
+    params = arguments(request, 'snapshot')
+    scope = authorization_scope(request)
+    # Anchor before rendering so a write in flight survives the first poll.
+    try:
+        cursor = activity_since(None, scope)['cursor']
+    except (DatabaseError, StorageError, OSError):
+        cursor = None  # Optional feed must not prevent graph loading.
+    data = query_snapshot(scope=scope, **params)
+    data['activity_cursor'] = cursor
     return _json(data, 503 if data['state'] == 'unavailable' else 200)
 
 

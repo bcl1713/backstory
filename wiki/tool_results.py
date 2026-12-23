@@ -22,6 +22,9 @@ def saved_result(result, path, *, create=False, include_index=True):
         else:
             data.update(source=note.source, revision=note.revision, bom=note.bom,
                         newline=note.newline, authoritative=True)
+            if result.state != 'noop':
+                from indexing.activity import record_write
+                record_write(path, note.revision)
             if create:
                 data['state'] = 'created_index_delayed' if result.state == 'saved_index_delayed' else 'created'
                 status = 201
