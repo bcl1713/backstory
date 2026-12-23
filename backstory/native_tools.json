@@ -88,7 +88,7 @@
   },
   {
     "name": "preview_move",
-    "description": "Synchronously prepare a guarded move, rename or explicit archive destination. Changes no wiki entries. Review the complete bounded inventory/diffs and obtain user authorization before commit_move using the exact review_token. Retain operation_id; inspect get_move after uncertainty. No automatic retries.",
+    "description": "Synchronously prepare a guarded move, rename or explicit archive destination. Changes no wiki entries. Review the complete bounded inventory/diffs and confirm the move is covered by explicit user authorization, including applicable standing authorization, before commit_move using the exact review_token. Retain operation_id; inspect get_move after uncertainty. No automatic retries.",
     "write": true,
     "input_schema": {
       "type": "object",
@@ -133,7 +133,7 @@
   },
   {
     "name": "commit_move",
-    "description": "Commit one fully reviewed and explicitly authorized move with exact plan-bound review_token. Revalidates witnesses, paths and collisions; reports authoritative readback separately from index_state. Cannot inspect browser drafts. After uncertainty get_move; never automatically replay.",
+    "description": "Commit one fully reviewed move covered by explicit user authorization, including applicable standing authorization, with the exact plan-bound review_token. Revalidates witnesses, paths and collisions; reports authoritative readback separately from index_state. Cannot inspect browser drafts. After uncertainty get_move; never automatically replay.",
     "write": true,
     "input_schema": {
       "type": "object",
