@@ -35,12 +35,20 @@ or an older plan suggests broader or repeated checks.
 
 ## Build and publication
 
-- The local candidate queue owns the full release gate before merge. Prepare a
+- Except for the narrow dev-only wording exception below, the local candidate
+  queue owns the full release gate before merge. Prepare a
   real proposed merge commit, run its full gate, retain independent review, then
   land exactly that SHA. A feature-head pass is insufficient. Changed head/base
   means a new candidate and gate; never transfer receipts between commits. Land
   with atomic expected leases on both source/target refs. Main promotion
   synchronizes dev/main to that tested merge before either channel publishes.
+- Dev-only wording exception: a PR limited to prose, documentation, or tool
+  description strings with no executable, schema, or server-enforcement changes may be
+  merged to dev after a focused diff review and appropriate lightweight checks,
+  without the full candidate gate. Never use this exception for main promotion,
+  publication, deployment, security or authorization enforcement changes. Do
+  not fabricate a receipt: the resulting dev commit is not publication-ready;
+  a subsequent release must first pass the normal exact-candidate gate and review.
 - The publisher consumes the landed candidate's successful receipt and unchanged
   runtime provenance. It does not rerun the gate. Retain the candidate store and
   use the same trusted executor/toolchain for test, land and publication.

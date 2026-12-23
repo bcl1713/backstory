@@ -8,6 +8,17 @@ a local test failure.
 
 ## Operator quick path
 
+### Dev-only wording exception
+
+Changes limited to prose, documentation, or tool description strings, with no
+executable, schema, or server-enforcement changes, may be merged to dev after a focused
+diff review and appropriate lightweight checks without the full candidate gate.
+This is not an exception for main promotion, publication, deployment, or changes
+to security or authorization enforcement. Do not fabricate a candidate receipt;
+the resulting dev commit is not publication-ready. A subsequent release must pass
+the normal exact-candidate gate and independent review. If an automatic publisher
+is active, coordinate it so this merge cannot cause an unauthorized publication.
+
 This is the ordinary manual route as well as a recovery route; a running publisher
 service is not a prerequisite. Before starting, establish one release operator,
 executor, interpreter and set of runtime selectors. Coordinate any other publisher
