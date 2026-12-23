@@ -29,6 +29,18 @@ function renderable(v) {
   v.draw=options=>GraphView.prototype.draw.call(v,options);
   return v;
 }
+test('WebGL reveals the graph background except in forced colors', () => {
+  const v = renderable(view());
+  v.setGraph(data(['a','b']), 'a', 'a');
+  let alpha;
+  v.renderer.setClearColor = (_, opacity = 1) => { alpha = opacity; };
+  v.draw();
+  assert.equal(alpha, 0);
+  v.forced.matches = true;
+  v.draw();
+  assert.equal(alpha, 1);
+});
+
 function startTicks(v) {
   v.loaded=true; v.paused=false; v.idleAfter=0; v.lastTime=0;
   v.reduced={matches:false}; v.hints={active:false}; v.actions={};

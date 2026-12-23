@@ -92,7 +92,7 @@ export class GraphView {
     listen(this.canvas, 'webglcontextlost', event => { event.preventDefault(); this.unavailable = true; this.release(null, true); this.stop(); this.container.dataset.renderer = 'lost'; this.actions.onUnavailable?.('The 3D map lost its graphics context. Your loaded notes remain available in the list.'); });
     listen(this.canvas, 'webglcontextrestored', () => queueMicrotask(() => { if (this.destroyed) return; this.unavailable = false; this.container.dataset.renderer = 'webgl'; this.syncSize(); this.themeDirty = true; this.draw(); this.wake(); this.actions.onRestored?.(); }));
     try {
-      this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: false, alpha: false, powerPreference: 'low-power' });
+      this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: false, alpha: true, powerPreference: 'low-power' });
       this.renderer.outputColorSpace = THREE.SRGBColorSpace;
       this.container.dataset.renderer = 'webgl';
     } catch {
@@ -469,7 +469,7 @@ export class GraphView {
     if (this.themeDirty) this.applyColors(bloom);
     if (this.activityDirty || this.activityTimes.size) this.applyActivityColors();
     this.activityDirty = false;
-    this.renderer.setClearColor(this.theme.background);
+    this.renderer.setClearColor(this.theme.background, this.forced.matches ? 1 : 0);
     if (geometryChanged) {
       // Reuse projected records and picking buckets instead of allocating one
       // basis, point and bucket array for every node on every changed frame.

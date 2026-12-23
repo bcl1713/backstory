@@ -32,6 +32,21 @@ async function stub(page) {
   return data;
 }
 
+test('custom graph stops override an inherited Nocturne image', async ({ page }) => {
+  await page.setContent('<div class="graph-map" data-renderer="webgl"></div>');
+  await page.addStyleTag({ path: 'static/graph.css' });
+  await page.evaluate(() => {
+    const root = document.documentElement.style;
+    root.setProperty('--graph-background', 'linear-gradient(red, blue)');
+    root.setProperty('--surface', '#123456');
+    root.setProperty('--background', '#010203');
+  });
+  const map = page.locator('.graph-map');
+  await expect(map).toHaveCSS('background-image', 'radial-gradient(rgb(18, 52, 86) 0%, rgb(1, 2, 3) 70%)');
+  await page.emulateMedia({ forcedColors: 'active' });
+  await expect(map).toHaveCSS('background-image', 'none');
+});
+
 test('Nocturne updates the mounted WebGL map and controls in place', async ({ page }, info) => {
   await login(page);
   await stub(page);
@@ -48,6 +63,8 @@ test('Nocturne updates the mounted WebGL map and controls in place', async ({ pa
   for (const mode of ['dark', 'light']) {
     if (mode === 'light') await page.locator('html').evaluate(el => el.dataset.theme = 'light');
     await expect(map).toHaveCSS('background-color', color('bg-surface', mode));
+    await expect(map).toHaveCSS('background-image', `radial-gradient(${color('bg-surface', mode)} 0%, ${color('bg-canvas', mode)} 70%)`);
+    expect(await map.evaluate(el => el.graphView.renderer.getClearAlpha())).toBe(0);
     await expect.poll(() => map.evaluate(el => el.graphView.theme.background)).toBe(color('bg-surface', mode).replaceAll(' ', ''));
     await expect(map).toHaveAttribute('data-camera-yaw', camera);
     await checkContrast(panel.locator('[data-graph-summary]'));

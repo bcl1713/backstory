@@ -1,3 +1,5 @@
+@import "./nocturne-graph.css";
+
 /* The canvas owns the viewport. Layers never participate in its layout. */
 .graph-panel { color: var(--foreground); min-width: 0; }
 .graph-presentation-tools[hidden] { display: none !important; }
@@ -28,6 +30,11 @@ body.graph-presentation [data-graph-dialog][open] > .graph-header { display: non
 .graph-panel { position: relative; flex: 1; min-height: 0; overflow: hidden; }
 .graph-workspace { position: absolute; inset: 0; }
 .graph-map { position: absolute; inset: 0; width: 100%; height: 100%; box-sizing: border-box; background: var(--surface); touch-action: none; cursor: grab; overflow: hidden; }
+@media (forced-colors: none) {
+  .graph-map[data-renderer='webgl'] {
+    background-image: var(--graph-background);
+  }
+}
 .graph-map:active { cursor: grabbing; }
 .graph-map:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .graph-map canvas { display: block; width: 100%; height: 100%; }
