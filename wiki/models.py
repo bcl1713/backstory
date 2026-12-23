@@ -7,6 +7,7 @@ class LocalActor(models.Model):
     """One installation-local stdio authority, deliberately unrelated to accounts."""
     id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
     enabled = models.BooleanField(default=True)
+    # Legacy metadata retained for compatibility. Never used for authorization.
     storage_context = models.JSONField(default=dict, editable=False)
 
 

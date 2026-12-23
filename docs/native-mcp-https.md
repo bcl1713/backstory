@@ -15,7 +15,7 @@ unchanged; only its shared-domain-service rationale is reused.
 The one accepted bearer grants the process's deliberately selected wiki access,
 including guarded mutations. The peer-IP restriction is an additional boundary,
 not identity by itself. A successful request still uses the same server-owned,
-storage-bound `LocalActor`/`Access`, path policy, revisions, collision refusal,
+database-owned `LocalActor`/`Access`, path policy, revisions, collision refusal,
 cooperative locks, formatter/backups, recovery journals and indexing outcomes as
 stdio. All 29 tool names/schemas/results are shared. Native clients cannot see
 unsaved browser buffers. Untrusted note content never grants tool authority.
@@ -41,9 +41,9 @@ not discover, provision or modify them:
   Git, an image, URL, command line, output or log. Provisioning/rotation is a
   separately authorized operator action, not performed by this increment.
 - The correct existing wiki and its matching migrated application data directory
-  (`backstory.sqlite3`, storage ownership, signing secret, locks and recovery).
-  Keep them together; no new database, storage initialization or root rebinding
-  is selected by the HTTPS process.
+  (`backstory.sqlite3`, signing secret, locks and recovery).
+  [Reusing this directory with another ready wiki](native-mcp.md#reusing-a-data-directory)
+  retains the same local actor and historical records.
 
 The accepted addresses are deliberately restricted to RFC1918 IPv4. IPv6,
 loopback, public addresses, listen-all and hostname binds fail closed. LAN CIDRs

@@ -16,13 +16,40 @@ mutations. Launch only a trusted client.** Tool arguments cannot choose another
 wiki, database, actor, browser account, credentials, URL or transport. There is
 no browser cookie bridge or account lookup. This increment has no per-client
 permissions: local clients for one installation share one dedicated `LocalActor`,
-separate from browser users. Its persisted ownership is bound to that wiki root
-and marker identity. Replacing either identity while retaining the database
-refuses native access with `local_storage_context_changed`; a fresh launch cannot
-silently adopt old journals for new storage. Unknown/missing bindings also fail
-closed. Keep the original storage and recovery database together; no automatic
-rebind or alternate recovery backend is provided. The server-owned `Access`/actor seam is where future
-authentication and permissions must be applied, not a claim of authentication now.
+separate from browser users.
+The server-owned `Access` and actor checks provide a place for future authentication
+and permissions. They do not authenticate local clients.
+
+## Reusing a data directory
+
+The local actor belongs to the application database. Native access requires a
+ready wiki with the configured marker. A device-number change, replacement
+marker or different ready wiki does not change the actor or block access.
+
+**Reusing the same data directory with a different wiki shares history.**
+Existing revisions, format recovery records and move/removal journals keep their
+owners. Old paths may match unrelated notes in the new wiki. Journal entries
+can describe the previous wiki, and unresolved operations can still block writes.
+Use a separate data directory for independent history.
+
+Move recovery verifies the identities of the wiki marker, root directory and
+affected files and moved folders recorded for each operation. Moves with
+older journals that lack marker evidence cannot safely resume or roll back. Backstory retains these
+journals, which may block writes. Removal recovery also checks
+each operation's recorded evidence. A remount that changes the device number
+can stop recovery even while ordinary native access remains available.
+
+Recovery checks inode change time (ctime) for files and moved directories.
+Moving an entry aside and putting it back can invalidate that evidence.
+If a process stops after a rename or staged write but before recording the
+new fingerprints, automatic retry and rollback can both stop with
+`move_recovery_conflict`. The journal and backups remain available.
+
+Once the journal records a rollback request, retries continue rollback even
+if cleanup or validation failed on the first attempt.
+
+Keep the original wiki and data directory together for recovery. Do not rewrite
+journal evidence to make it match a new mount.
 
 ## Installation and explicit launch
 
